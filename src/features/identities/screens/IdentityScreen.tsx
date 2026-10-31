@@ -177,8 +177,13 @@ export default function IdentityScreen() {
                         onPress={() => cycleWeight(r.metricId, r.weight)}
                         accessibilityRole="button"
                         accessibilityLabel={`Weight ${WEIGHT_LABEL[r.weight]}. Tap to change`}
-                        className={cx('rounded-pill px-2.5 py-1', r.weight === 4 ? 'bg-selected' : r.weight === 2 ? 'bg-neutral-300' : 'bg-chip')}>
-                        <Text style={{ color: r.weight === 4 ? p.onSelected : p.text }} className="text-caption font-body-bold">
+                        // High: solid fill · Normal: outlined · Low: soft and muted. Theme colors, so each reads in light and dark.
+                        className={cx(
+                          'rounded-pill px-2.5 py-1',
+                          r.weight === 4 ? 'bg-selected' : r.weight === 2 ? 'border-[1.5px] border-ink' : 'bg-chip',
+                        )}>
+                        <Text
+                          className={cx('text-caption font-body-bold', r.weight === 4 ? 'text-on-selected' : r.weight === 2 ? 'text-ink' : 'text-muted')}>
                           {WEIGHT_LABEL[r.weight]}
                         </Text>
                       </Pressable>

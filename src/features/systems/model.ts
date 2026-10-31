@@ -1,39 +1,45 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type Infer, v } from 'convex/values';
 
-import { base } from '@/shared/db/columns';
+import { base, nullable, syncedTable } from '@/shared/db/columns';
 
-export type Frequency = 'daily' | 'weekly' | 'asNeeded';
+export const frequency = v.union(v.literal('daily'), v.literal('weekly'), v.literal('asNeeded'));
+export type Frequency = Infer<typeof frequency>;
 
-export const systems = sqliteTable('systems', {
+export const systemFields = v.object({
   ...base,
-  name: text('name').notNull(),
-  description: text('description'),
-  cue: text('cue').notNull(),
-  frequency: text('frequency').$type<Frequency>().notNull(),
-  timesPerWeek: integer('times_per_week').notNull(),
+  name: v.string(),
+  description: nullable(v.string()),
+  cue: v.string(),
+  frequency,
+  timesPerWeek: v.number(),
 });
 
-export const systemSteps = sqliteTable('system_steps', {
+export const systemStepFields = v.object({
   ...base,
-  systemId: text('system_id').notNull(),
-  name: text('name').notNull(),
-  position: integer('position').notNull(),
-  metricId: text('metric_id'),
+  systemId: v.string(),
+  name: v.string(),
+  position: v.number(),
+  metricId: nullable(v.string()),
 });
 
-export const systemIdentities = sqliteTable('system_identities', {
+export const systemIdentityFields = v.object({
   ...base,
-  systemId: text('system_id').notNull(),
-  identityId: text('identity_id').notNull(),
+  systemId: v.string(),
+  identityId: v.string(),
 });
 
-export const systemCompletions = sqliteTable('system_completions', {
+export const systemCompletionFields = v.object({
   ...base,
-  systemId: text('system_id').notNull(),
-  date: text('date').notNull(), // YYYY-MM-DD
+  systemId: v.string(),
+  date: v.string(), // YYYY-MM-DD
 });
 
-export type System = typeof systems.$inferSelect;
-export type SystemStep = typeof systemSteps.$inferSelect;
-export type SystemIdentity = typeof systemIdentities.$inferSelect;
-export type SystemCompletion = typeof systemCompletions.$inferSelect;
+export const systems = syncedTable(systemFields);
+export const systemSteps = syncedTable(systemStepFields);
+export const systemIdentities = syncedTable(systemIdentityFields);
+export const systemCompletions = syncedTable(systemCompletionFields);
+
+export type System = Infer<typeof systemFields>;
+export type SystemStep = Infer<typeof systemStepFields>;
+export type SystemIdentity = Infer<typeof systemIdentityFields>;
+export type SystemCompletion = Infer<typeof systemCompletionFields>;

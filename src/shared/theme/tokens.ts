@@ -21,6 +21,9 @@ export const identityAccents = {
   teal: { base: '#009494', tint: '#cceeed', deep: '#005a5b' },
 } as const;
 
+/** Unselected chips, segmented tracks and off days: a step darker (light) / lighter (dark) than cards so they stand out. */
+export const chipColors = { light: '#e4e6ea', dark: '#3e3f44' } as const;
+
 export const darkColors = {
   bg: '#141416', surface: '#1c1c1f', card: '#2a2b2d', cardRaised: '#2e2e33',
   text: '#ffffff', textMuted: '#b6b7ba', divider: 'rgba(250,250,250,0.14)',

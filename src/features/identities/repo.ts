@@ -1,13 +1,13 @@
 // All writes for this feature go through here.
-import { eq } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
-import { identities, identityPriorityHistory, pauses, type Priority } from '@/features/identities/model';
-import { identityMetrics, type Weight } from '@/features/metrics/model';
-import { systemIdentities } from '@/features/systems/model';
-import { db } from '@/shared/db/client';
+import type { Priority } from '@/features/identities/model';
+import type { Weight } from '@/features/metrics/model';
+import { push } from '@/shared/db/client';
+import type { Op } from '@/shared/db/ops';
 import { removed, stamp, touched } from '@/shared/db/rows';
 import { addDays, today } from '@/shared/lib/dates';
+import { useData } from '@/shared/store/data';
 
 export interface IdentityInput {
   name: string;
@@ -17,86 +17,76 @@ export interface IdentityInput {
   accent: string;
 }
 
+const fieldsOf = (input: IdentityInput) => ({
+  name: input.name.trim(),
+  description: input.description?.trim() || null,
+  priority: input.priority,
+  marker: input.marker,
+  accent: input.accent,
+});
+
+const priorityFrom = (identityId: string, priority: Priority): Op => ({
+  op: 'insert',
+  table: 'identity_priority_history',
+  row: { ...stamp(), identityId, priority, fromDate: today() },
+});
+
 export const identitiesRepo = {
   /** Writes the identity and its metric links in one transaction. */
   create(input: IdentityInput, links: { metricId: string; weight: Weight }[]) {
     const id = randomUUID();
-    db.transaction((tx) => {
-      const now = Date.now();
-      tx.insert(identities)
-        .values({
-          id,
-          createdAt: now,
-          updatedAt: now,
-          name: input.name.trim(),
-          description: input.description?.trim() || null,
-          priority: input.priority,
-          marker: input.marker,
-          accent: input.accent,
-        })
-        .run();
-      tx.insert(identityPriorityHistory).values({ ...stamp(), identityId: id, priority: input.priority, fromDate: today() }).run();
-      for (const l of links) tx.insert(identityMetrics).values({ ...stamp(), identityId: id, metricId: l.metricId, weight: l.weight }).run();
-    });
+    const now = Date.now();
+    push([
+      { op: 'insert', table: 'identities', row: { id, createdAt: now, updatedAt: now, deletedAt: null, ...fieldsOf(input), archivedAt: null, restartedAt: null } },
+      priorityFrom(id, input.priority),
+      ...links.map((l): Op => ({ op: 'insert', table: 'identity_metrics', row: { ...stamp(), identityId: id, metricId: l.metricId, weight: l.weight } })),
+    ]);
     return id;
   },
   update(id: string, input: IdentityInput) {
-    const current = db.select().from(identities).where(eq(identities.id, id)).get();
-    db.transaction((tx) => {
-      tx.update(identities)
-        .set({
-          name: input.name.trim(),
-          description: input.description?.trim() || null,
-          priority: input.priority,
-          marker: input.marker,
-          accent: input.accent,
-          ...touched(),
-        })
-        .where(eq(identities.id, id))
-        .run();
-      // Priority changes apply from today; past weeks keep the priority they had.
-      if (current && current.priority !== input.priority) {
-        tx.insert(identityPriorityHistory).values({ ...stamp(), identityId: id, priority: input.priority, fromDate: today() }).run();
-      }
-    });
+    const current = useData.getState().identities.find((i) => i.id === id);
+    const ops: Op[] = [{ op: 'patch', table: 'identities', id, set: { ...fieldsOf(input), ...touched() } }];
+    // Priority changes apply from today; past weeks keep the priority they had.
+    if (current && current.priority !== input.priority) ops.push(priorityFrom(id, input.priority));
+    push(ops);
   },
   /** Fresh start from `day` (null undoes it). Nothing is deleted. */
   restart(id: string, day: string | null) {
-    db.update(identities)
-      .set({ restartedAt: day, ...touched() })
-      .where(eq(identities.id, id))
-      .run();
+    push([{ op: 'patch', table: 'identities', id, set: { restartedAt: day, ...touched() } }]);
   },
   archive(id: string, archived: boolean) {
-    db.update(identities)
-      .set({ archivedAt: archived ? Date.now() : null, ...touched() })
-      .where(eq(identities.id, id))
-      .run();
+    push([{ op: 'patch', table: 'identities', id, set: { archivedAt: archived ? Date.now() : null, ...touched() } }]);
   },
   /** Removes the identity. Metrics used elsewhere stay. */
-  remove(id: string) {
-    db.transaction((tx) => {
-      tx.update(identities).set(removed()).where(eq(identities.id, id)).run();
-      tx.update(identityMetrics).set(removed()).where(eq(identityMetrics.identityId, id)).run();
-      tx.update(systemIdentities).set(removed()).where(eq(systemIdentities.identityId, id)).run();
-    });
+  /** Soft-deletes the identity and its links; returns the delete time so it can be undone exactly. */
+  remove(id: string): number {
+    const stampNow = removed();
+    push([
+      { op: 'patch', table: 'identities', id, set: stampNow },
+      { op: 'patchWhere', table: 'identity_metrics', where: { identityId: id, deletedAt: null }, set: stampNow },
+      { op: 'patchWhere', table: 'system_identities', where: { identityId: id, deletedAt: null }, set: stampNow },
+    ]);
+    return stampNow.deletedAt;
+  },
+  /** Undo a delete: brings back the identity and only the links that delete removed. */
+  restore(id: string, deletedAt: number) {
+    const back = { deletedAt: null, ...touched() };
+    push([
+      { op: 'patch', table: 'identities', id, set: back },
+      { op: 'patchWhere', table: 'identity_metrics', where: { identityId: id, deletedAt }, set: back },
+      { op: 'patchWhere', table: 'system_identities', where: { identityId: id, deletedAt }, set: back },
+    ]);
   },
 };
 
 export const pausesRepo = {
   create(identityId: string, startDate: string, endDate: string | null, reason: string | null) {
-    db.insert(pauses).values({ ...stamp(), identityId, startDate, endDate, reason }).run();
+    push([{ op: 'insert', table: 'pauses', row: { ...stamp(), identityId, startDate, endDate, reason } }]);
   },
   /** Resume: the pause ends yesterday so today is scored again. */
   resume(pauseId: string, startDate: string) {
     const t = today();
-    if (startDate >= t) {
-      db.update(pauses).set(removed()).where(eq(pauses.id, pauseId)).run();
-    } else {
-      db.update(pauses)
-        .set({ endDate: addDays(t, -1), ...touched() })
-        .where(eq(pauses.id, pauseId))
-        .run();
-    }
+    const set = startDate >= t ? removed() : { endDate: addDays(t, -1), ...touched() };
+    push([{ op: 'patch', table: 'pauses', id: pauseId, set }]);
   },
 };

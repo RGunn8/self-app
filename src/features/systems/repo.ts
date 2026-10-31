@@ -1,13 +1,12 @@
 // All writes for this feature go through here.
-import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
-import { entries } from '@/features/logging/model';
-import { metrics } from '@/features/metrics/model';
-import { type Frequency, systemCompletions, systemIdentities, systems, systemSteps } from '@/features/systems/model';
-import { db } from '@/shared/db/client';
+import type { Frequency } from '@/features/systems/model';
+import { push } from '@/shared/db/client';
+import type { Op } from '@/shared/db/ops';
 import { removed, stamp, touched } from '@/shared/db/rows';
 import { today } from '@/shared/lib/dates';
+import { useData } from '@/shared/store/data';
 
 export interface SystemInput {
   name: string;
@@ -21,86 +20,78 @@ export interface SystemInput {
 export const systemsRepo = {
   save(input: SystemInput, id?: string) {
     const systemId = id ?? randomUUID();
-    db.transaction((tx) => {
-      const now = Date.now();
-      const fields = {
-        name: input.name.trim(),
-        cue: input.cue.trim(),
-        frequency: input.frequency,
-        timesPerWeek: input.frequency === 'weekly' ? input.timesPerWeek : input.frequency === 'daily' ? 7 : 0,
-        updatedAt: now,
-      };
-      if (id) tx.update(systems).set(fields).where(eq(systems.id, id)).run();
-      else tx.insert(systems).values({ id: systemId, createdAt: now, description: null, deletedAt: null, ...fields }).run();
+    const s = useData.getState();
+    const now = Date.now();
+    const fields = {
+      name: input.name.trim(),
+      cue: input.cue.trim(),
+      frequency: input.frequency,
+      timesPerWeek: input.frequency === 'weekly' ? input.timesPerWeek : input.frequency === 'daily' ? 7 : 0,
+      updatedAt: now,
+    };
+    const ops: Op[] = [
+      id
+        ? { op: 'patch', table: 'systems', id, set: fields }
+        : { op: 'insert', table: 'systems', row: { id: systemId, createdAt: now, description: null, deletedAt: null, ...fields } },
+    ];
 
-      // Steps: keep ids for steps that survive, so in-progress checks still match.
-      const keep = input.steps.map((s) => s.id).filter((x): x is string => !!x);
-      const existing = tx.select().from(systemSteps).where(and(eq(systemSteps.systemId, systemId), isNull(systemSteps.deletedAt))).all();
-      for (const s of existing) if (!keep.includes(s.id)) tx.update(systemSteps).set(removed()).where(eq(systemSteps.id, s.id)).run();
-      input.steps.forEach((s, position) => {
-        if (s.id && existing.some((e) => e.id === s.id)) {
-          tx.update(systemSteps)
-            .set({ name: s.name.trim(), metricId: s.metricId, position, ...touched() })
-            .where(eq(systemSteps.id, s.id))
-            .run();
-        } else {
-          tx.insert(systemSteps).values({ ...stamp(), systemId, name: s.name.trim(), metricId: s.metricId, position }).run();
-        }
-      });
-
-      const links = tx
-        .select()
-        .from(systemIdentities)
-        .where(and(eq(systemIdentities.systemId, systemId), isNull(systemIdentities.deletedAt)))
-        .all();
-      for (const l of links) {
-        if (!input.identityIds.includes(l.identityId)) tx.update(systemIdentities).set(removed()).where(eq(systemIdentities.id, l.id)).run();
-      }
-      for (const identityId of input.identityIds) {
-        if (!links.some((l) => l.identityId === identityId)) tx.insert(systemIdentities).values({ ...stamp(), systemId, identityId }).run();
+    // Steps: keep ids for steps that survive, so in-progress checks still match.
+    const keep = input.steps.map((x) => x.id).filter((x): x is string => !!x);
+    const existing = s.steps.filter((x) => x.systemId === systemId);
+    for (const x of existing) if (!keep.includes(x.id)) ops.push({ op: 'patch', table: 'system_steps', id: x.id, set: removed() });
+    input.steps.forEach((x, position) => {
+      if (x.id && existing.some((e) => e.id === x.id)) {
+        ops.push({ op: 'patch', table: 'system_steps', id: x.id, set: { name: x.name.trim(), metricId: x.metricId, position, ...touched() } });
+      } else {
+        ops.push({ op: 'insert', table: 'system_steps', row: { ...stamp(), systemId, name: x.name.trim(), metricId: x.metricId, position } });
       }
     });
+
+    const links = s.systemIdentities.filter((l) => l.systemId === systemId);
+    for (const l of links) {
+      if (!input.identityIds.includes(l.identityId)) ops.push({ op: 'patch', table: 'system_identities', id: l.id, set: removed() });
+    }
+    for (const identityId of input.identityIds) {
+      if (!links.some((l) => l.identityId === identityId)) ops.push({ op: 'insert', table: 'system_identities', row: { ...stamp(), systemId, identityId } });
+    }
+    push(ops);
     return systemId;
   },
   /** Deletes the system, its steps and joins; entries it logged are kept. */
   remove(id: string) {
-    db.transaction((tx) => {
-      tx.update(systems).set(removed()).where(eq(systems.id, id)).run();
-      tx.update(systemSteps).set(removed()).where(eq(systemSteps.systemId, id)).run();
-      tx.update(systemIdentities).set(removed()).where(eq(systemIdentities.systemId, id)).run();
-    });
+    const gone = removed();
+    push([
+      { op: 'patch', table: 'systems', id, set: gone },
+      { op: 'patchWhere', table: 'system_steps', where: { systemId: id, deletedAt: null }, set: gone },
+      { op: 'patchWhere', table: 'system_identities', where: { systemId: id, deletedAt: null }, set: gone },
+    ]);
   },
   /**
    * Mark done: one completion plus an entry for each checked step that logs to a manual metric.
    * Returns the completion id and the metric ids that were logged.
    */
   markDone(systemId: string, day: string, checkedStepIds: string[]) {
+    const s = useData.getState();
     const completionId = randomUUID();
+    const now = Date.now();
+    const ops: Op[] = [{ op: 'insert', table: 'system_completions', row: { id: completionId, createdAt: now, updatedAt: now, deletedAt: null, systemId, date: day } }];
+    const metricIds = new Set(s.steps.filter((x) => checkedStepIds.includes(x.id) && x.metricId).map((x) => x.metricId!));
+    const loggedAt = day === today() ? now : new Date(`${day}T12:00:00`).getTime();
     const logged: string[] = [];
-    db.transaction((tx) => {
-      const now = Date.now();
-      tx.insert(systemCompletions).values({ id: completionId, createdAt: now, updatedAt: now, deletedAt: null, systemId, date: day }).run();
-      if (checkedStepIds.length === 0) return;
-      const steps = tx.select().from(systemSteps).where(inArray(systemSteps.id, checkedStepIds)).all();
-      const metricIds = steps.map((s) => s.metricId).filter((x): x is string => !!x);
-      if (metricIds.length === 0) return;
-      const ms = tx.select().from(metrics).where(inArray(metrics.id, metricIds)).all();
-      const loggedAt = day === today() ? now : new Date(`${day}T12:00:00`).getTime();
-      for (const m of ms) {
-        if (m.source !== 'manual') continue;
-        tx.insert(entries)
-          .values({ ...stamp(), metricId: m.id, value: m.defaultAmount, loggedAt, source: 'manual', systemCompletionId: completionId })
-          .run();
-        logged.push(m.id);
-      }
-    });
+    for (const m of s.metrics) {
+      if (!metricIds.has(m.id) || m.source !== 'manual') continue;
+      ops.push({ op: 'insert', table: 'entries', row: { ...stamp(), metricId: m.id, value: m.defaultAmount, loggedAt, source: 'manual', systemCompletionId: completionId } });
+      logged.push(m.id);
+    }
+    push(ops);
     return { completionId, logged };
   },
   /** Undo deletes the completion and the entries it logged. */
   undo(completionId: string) {
-    db.transaction((tx) => {
-      tx.update(systemCompletions).set(removed()).where(eq(systemCompletions.id, completionId)).run();
-      tx.update(entries).set(removed()).where(eq(entries.systemCompletionId, completionId)).run();
-    });
+    const gone = removed();
+    push([
+      { op: 'patch', table: 'system_completions', id: completionId, set: gone },
+      { op: 'patchWhere', table: 'entries', where: { systemCompletionId: completionId, deletedAt: null }, set: gone },
+    ]);
   },
 };

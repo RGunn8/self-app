@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
-import { confirmRestart, restartedLabel, resumeIdentity, undoRestart } from '@/features/identities/actions';
+import { confirmDelete, confirmRestart, restartedLabel, resumeIdentity, undoRestart } from '@/features/identities/actions';
 import { AccentPicker, MarkerPicker } from '@/features/identities/components/pickers';
 import type { Priority } from '@/features/identities/model';
 import { identitiesRepo } from '@/features/identities/repo';
@@ -29,18 +29,7 @@ export default function EditIdentity() {
     router.back();
   };
 
-  const remove = () =>
-    Alert.alert(`Delete ${identity.name}?`, 'This removes the identity. Metrics used by other identities stay, with their history.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          identitiesRepo.remove(identity.id);
-          router.dismissTo('/');
-        },
-      },
-    ]);
+  const remove = () => confirmDelete(identity, () => router.dismissTo('/identities'));
 
   return (
     <View className="flex-1 bg-bg">
@@ -99,7 +88,7 @@ export default function EditIdentity() {
             sub={identity.archivedAt ? 'Show it on the dashboard again.' : 'Hides it from the dashboard. History is kept.'}
             onPress={() => {
               identitiesRepo.archive(identity.id, !identity.archivedAt);
-              router.dismissTo('/');
+              router.dismissTo('/identities');
             }}
           />
         </View>

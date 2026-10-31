@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 
+import { formatRecord } from '@/features/days/domain';
+import { useRecord } from '@/features/days/views';
 import { identityInputs } from '@/features/identities/views';
 import { plansKept } from '@/features/planning/domain';
 import { usePlanData } from '@/features/planning/views';
@@ -89,6 +91,7 @@ export default function WeekInReview() {
   const nextWeek = addDays(ws, 7);
   const planning = s.settings.planningEnabled;
   const fullest = useFullestDays(ws, today());
+  const { week: daysWon } = useRecord(ws, 1);
 
   return (
     <Screen modal header={<NavHeader back={false} left={<HeaderAction label="Close" onPress={() => router.back()} />} />}>
@@ -126,6 +129,14 @@ export default function WeekInReview() {
           );
         })}
       </Card>
+      {daysWon.won + daysWon.lost ? (
+        <Card onPress={() => router.push({ pathname: '/wins/[weekStart]', params: { weekStart: ws } })}>
+          <Text className="font-body-bold text-overline uppercase text-muted">Days won</Text>
+          <Text className="font-heading text-heading-card text-ink">
+            You called {formatRecord(daysWon.won, daysWon.lost)} this week
+          </Text>
+        </Card>
+      ) : null}
       {review.wins.length ? <DailyWins wins={review.wins} weekStart={review.weekStart} /> : null}
       {fullest.length ? (
         <Text className="font-body text-body-md text-ink">
@@ -156,7 +167,7 @@ export default function WeekInReview() {
           onPress={() => router.push({ pathname: '/plan/week/[weekStart]', params: { weekStart: nextWeek } })}
         />
       ) : null}
-      <Button kind="secondary" label="Open dashboard" onPress={() => router.dismissTo('/')} />
+      <Button kind="secondary" label="Open your identities" onPress={() => router.dismissTo('/identities')} />
     </Screen>
   );
 }

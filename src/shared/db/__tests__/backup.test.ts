@@ -1,7 +1,5 @@
 /// <reference types="jest" />
-import { APP_ID, buildBackup, parseBackup, SCHEMA_VERSION } from '@/shared/db/backup';
-
-jest.mock('@/shared/db/migrations', () => ({ migrations: ['one', 'two'] }));
+import { APP_ID, buildBackup, fromBackupTables, parseBackup, SCHEMA_VERSION, toBackupTables } from '@/shared/db/backup';
 
 const identity = (id: string, deleted: number | null = null) => ({ id, name: id, created_at: 1, updated_at: 1, deleted_at: deleted });
 
@@ -35,9 +33,36 @@ describe('backup', () => {
   });
 });
 
+describe('backup rows', () => {
+  it('round-trips app rows through snake_case columns', () => {
+    const settings = { id: 'me', onboardedAt: 5, planningEnabled: true, dayScoreEnabled: false };
+    const files = toBackupTables({ settings: [settings as never] });
+    expect(files.settings[0]).toMatchObject({ onboarded_at: 5, planning_enabled: 1, day_score_enabled: 0 });
+    const back = fromBackupTables(buildBackup(files));
+    expect(back.settings![0]).toMatchObject({ onboardedAt: 5, planningEnabled: true, dayScoreEnabled: false, userName: null });
+  });
+
+  it('fills columns an older backup lacks and drops unknown ones', () => {
+    const old = buildBackup({ identities: [{ ...identity('a'), priority: 'core', marker: 'x', accent: 'runner', archived_at: null, gone: 'x' }] });
+    const [row] = fromBackupTables(old).identities!;
+    expect(row).toMatchObject({ id: 'a', createdAt: 1, restartedAt: null, description: null });
+    expect(row).not.toHaveProperty('gone');
+  });
+});
+
 describe('backup tables', () => {
   it('include plans', () => {
     const { BACKUP_TABLES } = jest.requireActual('@/shared/db/backup');
     expect(BACKUP_TABLES).toContain('plans');
+    expect(BACKUP_TABLES).toContain('days');
+  });
+});
+
+describe('optional columns', () => {
+  it('leaves out an optional column an older backup lacks', () => {
+    const [row] = fromBackupTables(buildBackup({ settings: [{ id: 'me', planning_enabled: 1 }] })).settings!;
+    expect(row).not.toHaveProperty('planLockTime');
+    expect(row).not.toHaveProperty('toughWeekNudges');
+    expect(row).toMatchObject({ planningEnabled: true, userName: null });
   });
 });

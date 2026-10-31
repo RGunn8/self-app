@@ -19,8 +19,9 @@ interface CreateDraft {
   accent: AccentKey;
   newMetrics: DraftMetric[];
   linked: Record<string, Weight>;
-  patch: (p: Partial<Omit<CreateDraft, 'patch' | 'reset' | 'addMetric' | 'toggleLink'>>) => void;
+  patch: (p: Partial<Omit<CreateDraft, 'patch' | 'reset' | 'addMetric' | 'removeMetric' | 'toggleLink'>>) => void;
   addMetric: (m: DraftMetric) => void;
+  removeMetric: (tempId: string) => void;
   toggleLink: (metricId: string) => void;
   reset: () => void;
 }
@@ -39,6 +40,7 @@ export const useCreateDraft = create<CreateDraft>((set) => ({
   ...initial,
   patch: (p) => set(p),
   addMetric: (m) => set((s) => ({ newMetrics: [...s.newMetrics.filter((x) => x.tempId !== m.tempId), m] })),
+  removeMetric: (tempId) => set((s) => ({ newMetrics: s.newMetrics.filter((x) => x.tempId !== tempId) })),
   toggleLink: (metricId) =>
     set((s) => {
       const linked = { ...s.linked };

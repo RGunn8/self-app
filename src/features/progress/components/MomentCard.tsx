@@ -49,7 +49,7 @@ export function MomentCard() {
       exiting={FadeOutDown}
       pointerEvents="box-none"
       // Reanimated's Animated.View isn't mapped by NativeWind, so it keeps inline styles.
-      style={{ position: 'absolute', left: layout.screenGutter, right: layout.screenGutter, bottom: insets.bottom + 120 }}>
+      style={{ position: 'absolute', left: layout.screenGutter + insets.left, right: layout.screenGutter + insets.right, bottom: insets.bottom + 120 }}>
       <View accessibilityLiveRegion="polite" className="gap-3 rounded-card p-4" style={[{ backgroundColor: acc.tint }, elevation.lg]}>
         <Row className="items-start gap-3">
           {identity ? <Avatar marker={identity.marker} tint={p.card} size={40} /> : null}

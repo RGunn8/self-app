@@ -1,26 +1,56 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type Infer, v } from 'convex/values';
 
-export const settings = sqliteTable('settings', {
-  id: text('id').primaryKey(), // always 'me'
-  onboardedAt: integer('onboarded_at'),
-  userName: text('user_name'),
-  distanceUnit: text('distance_unit').$type<'mi' | 'km'>().notNull(),
-  checkinEnabled: integer('checkin_enabled', { mode: 'boolean' }).notNull(),
-  checkinDay: integer('checkin_day').notNull(), // 0 = Sunday
-  checkinTime: text('checkin_time').notNull(), // HH:mm
-  scoreDisplay: text('score_display').$type<'badge' | 'bar' | 'hidden'>().notNull(),
-  appearance: text('appearance').$type<'system' | 'light' | 'dark'>().notNull(),
+import { nullable, userTable } from '@/shared/db/columns';
+
+export const settingsFields = v.object({
+  id: v.string(), // always 'me'
+  onboardedAt: nullable(v.number()),
+  userName: nullable(v.string()),
+  distanceUnit: v.union(v.literal('mi'), v.literal('km')),
+  checkinEnabled: v.boolean(),
+  checkinDay: v.number(), // 0 = Sunday
+  checkinTime: v.string(), // HH:mm
+  scoreDisplay: v.union(v.literal('badge'), v.literal('bar'), v.literal('hidden')),
+  appearance: v.union(v.literal('system'), v.literal('light'), v.literal('dark')),
   /** Opt-in: notify at the times you planned. */
-  planReminders: integer('plan_reminders', { mode: 'boolean' }).notNull(),
+  planReminders: v.boolean(),
   /** Planning is optional. Off hides Today, plan prompts and reminders; plans are kept. */
-  planningEnabled: integer('planning_enabled', { mode: 'boolean' }).notNull(),
+  planningEnabled: v.boolean(),
   /** How many plans make a full day. Past it, Today suggests leaving room; it never blocks. */
-  dayPlanLimit: integer('day_plan_limit').notNull(),
+  dayPlanLimit: v.number(),
   /** A gentle daily read on how you're doing. Optional. */
-  dayScoreEnabled: integer('day_score_enabled', { mode: 'boolean' }).notNull(),
-  /** The tab the app opens on. */
-  startTab: text('start_tab').$type<'identities' | 'today'>().notNull(),
-  updatedAt: integer('updated_at').notNull(),
+  dayScoreEnabled: v.boolean(),
+  /** Unused since Today became the home tab; kept so existing rows still match the schema. */
+  startTab: v.union(v.literal('identities'), v.literal('today')),
+  // Added after launch, so optional: rows written before them lack the field (defaults fill in on read).
+  /** Today's win trackers lock at this time (HH:mm) so the target can't move late in the day. Null: never. */
+  planLockTime: v.optional(nullable(v.string())),
+  /** Opt-in: an encouraging evening notification when the week is going badly. */
+  toughWeekNudges: v.optional(v.boolean()),
+  updatedAt: v.number(),
 });
 
-export type Settings = typeof settings.$inferSelect;
+// One row per person, never deleted.
+export const settings = userTable(settingsFields);
+
+export type Settings = Infer<typeof settingsFields>;
+
+export const DEFAULT_SETTINGS: Settings = {
+  id: 'me',
+  onboardedAt: null,
+  userName: null,
+  distanceUnit: 'mi',
+  checkinEnabled: false,
+  checkinDay: 0,
+  checkinTime: '18:00',
+  scoreDisplay: 'badge',
+  appearance: 'system',
+  planReminders: false,
+  planningEnabled: true,
+  dayPlanLimit: 6,
+  dayScoreEnabled: false,
+  startTab: 'identities',
+  planLockTime: '12:00',
+  toughWeekNudges: false,
+  updatedAt: 0,
+};

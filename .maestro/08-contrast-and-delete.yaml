@@ -1,0 +1,88 @@
+# The importance picker and weight pills in light and dark, then Delete with Undo from the ••• menu.
+appId: com.ryangunn.identitydashboard
+---
+- runFlow: subflows/home.yaml
+- tapOn: "🏃, Runner.*"
+- extendedWaitUntil:
+    visible: "Runner options"
+    timeout: 5000
+- takeScreenshot: 08-weights-light
+- scrollUntilVisible:
+    element: "RUNNING DISTANCE, Manual.*"
+    direction: DOWN
+- tapOn: "RUNNING DISTANCE, Manual.*"
+- extendedWaitUntil:
+    visible: "Weight toward Runner"
+    timeout: 5000
+- scrollUntilVisible:
+    element: "Normal"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: 08b-importance-light
+# Dark mode
+- runFlow: subflows/home.yaml
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Planning"
+    timeout: 5000
+- scrollUntilVisible:
+    element: "Dark"
+    direction: DOWN
+- tapOn: "Dark"
+- waitForAnimationToEnd
+- takeScreenshot: 08c-settings-dark
+- runFlow: subflows/home.yaml
+- tapOn: "🏃, Runner.*"
+- extendedWaitUntil:
+    visible: "Runner options"
+    timeout: 5000
+- takeScreenshot: 08d-weights-dark
+- scrollUntilVisible:
+    element: "RUNNING DISTANCE, Manual.*"
+    direction: DOWN
+- tapOn: "RUNNING DISTANCE, Manual.*"
+- extendedWaitUntil:
+    visible: "Weight toward Runner"
+    timeout: 5000
+- scrollUntilVisible:
+    element: "Normal"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: 08e-importance-dark
+# Delete Musician from the ••• menu, then undo it
+- runFlow: subflows/home.yaml
+- scrollUntilVisible:
+    element: ".*Musician.*"
+    direction: DOWN
+- tapOn: ".*Musician.*"
+- extendedWaitUntil:
+    visible: "Musician options"
+    timeout: 5000
+- tapOn: "Musician options"
+- waitForAnimationToEnd
+- takeScreenshot: 08f-menu-with-delete
+- tapOn: "Delete.*"
+- waitForAnimationToEnd
+- takeScreenshot: 08g-delete-confirm
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible: "Musician deleted.*"
+    timeout: 5000
+- takeScreenshot: 08h-deleted-toast
+- tapOn: "Undo"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: ".*Musician.*"
+    direction: DOWN
+- takeScreenshot: 08i-undone
+# Back to light for the other flows
+- runFlow: subflows/home.yaml
+- scrollUntilVisible:
+    element: "Settings"
+    direction: UP
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Light"
+    direction: DOWN
+- tapOn: "System"
+- runFlow: subflows/home.yaml

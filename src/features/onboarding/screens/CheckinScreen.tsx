@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { OnboardingProgress } from '@/features/onboarding/components/OnboardingProgress';
 import { settingsRepo } from '@/features/settings/repo';
 import { CheckinSchedule } from '@/features/week/components/CheckinSchedule';
 import { requestCheckinPermission, scheduleWeeklyCheckin } from '@/features/week/notifications';
 import { Button, HeaderAction, NavHeader, Screen } from '@/shared/components/ui';
-import { loadSnapshot } from '@/shared/store/data';
 
 /** The only notification the app sends. Asked for in context with a preview. */
 export default function CheckinOnboarding() {
@@ -17,13 +17,13 @@ export default function CheckinOnboarding() {
     let on = false;
     if (enable) on = await requestCheckinPermission();
     settingsRepo.update({ checkinEnabled: on, checkinDay: day, checkinTime: time });
-    loadSnapshot(['settings']);
     if (on) await scheduleWeeklyCheckin().catch(() => {});
     router.push('/onboarding/planning');
   };
 
   return (
     <Screen header={<NavHeader back={false} right={<HeaderAction label="Skip" onPress={finish(false)} />} />}>
+      <OnboardingProgress step="checkin" />
       <Text className="font-heading text-display-lg text-ink">A weekly check-in</Text>
       <Text className="font-body text-body-lg text-muted">
         One notification a week with how your identities went. No daily nudges and no streaks.

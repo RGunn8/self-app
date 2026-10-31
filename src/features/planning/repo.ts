@@ -1,15 +1,29 @@
 // All plan writes. Plans are soft-deleted like every other row.
-import { and, eq, gte, isNull, lte } from 'drizzle-orm';
-
-import { type Plan, plans, type PlanStatus } from '@/features/planning/model';
-import { db } from '@/shared/db/client';
+import type { PlanStatus } from '@/features/planning/model';
+import { push } from '@/shared/db/client';
+import type { Op } from '@/shared/db/ops';
 import { removed, stamp, touched } from '@/shared/db/rows';
 import { addDays } from '@/shared/lib/dates';
+import { useData } from '@/shared/store/data';
 
 function nextPosition(day: string): number {
-  const rows = db.select({ position: plans.position }).from(plans).where(and(eq(plans.day, day), isNull(plans.deletedAt))).all();
-  return rows.reduce((m, r) => Math.max(m, r.position + 1), 0);
+  return useData.getState().plans.reduce((m, p) => (p.day === day ? Math.max(m, p.position + 1) : m), 0);
 }
+
+const session = (systemId: string, day: string, time: string | null, position: number) => ({
+  ...stamp(),
+  day,
+  time,
+  kind: 'system' as const,
+  systemId,
+  identityId: null,
+  title: null,
+  metricId: null,
+  amount: null,
+  status: 'planned' as const,
+  entryId: null,
+  position,
+});
 
 export interface IntentionInput {
   day: string;
@@ -22,21 +36,8 @@ export interface IntentionInput {
 
 export const plansRepo = {
   addSession(systemId: string, day: string, time: string | null) {
-    const row = {
-      ...stamp(),
-      day,
-      time,
-      kind: 'system' as const,
-      systemId,
-      identityId: null,
-      title: null,
-      metricId: null,
-      amount: null,
-      status: 'planned' as const,
-      entryId: null,
-      position: nextPosition(day),
-    };
-    db.insert(plans).values(row).run();
+    const row = session(systemId, day, time, nextPosition(day));
+    push([{ op: 'insert', table: 'plans', row }]);
     return row.id;
   },
   addIntention(input: IntentionInput) {
@@ -54,27 +55,24 @@ export const plansRepo = {
       entryId: null,
       position: nextPosition(input.day),
     };
-    db.insert(plans).values(row).run();
+    push([{ op: 'insert', table: 'plans', row }]);
     return row.id;
   },
   setTime(id: string, time: string | null) {
-    db.update(plans).set({ time, ...touched() }).where(eq(plans.id, id)).run();
+    push([{ op: 'patch', table: 'plans', id, set: { time, ...touched() } }]);
   },
   /** Move to another day as a fresh plan there. */
   moveTo(id: string, day: string) {
-    db.update(plans)
-      .set({ day, status: 'planned', position: nextPosition(day), ...touched() })
-      .where(eq(plans.id, id))
-      .run();
+    push([{ op: 'patch', table: 'plans', id, set: { day, status: 'planned', position: nextPosition(day), ...touched() } }]);
   },
   setStatus(id: string, status: PlanStatus, entryId: string | null = null) {
-    db.update(plans).set({ status, entryId, ...touched() }).where(eq(plans.id, id)).run();
+    push([{ op: 'patch', table: 'plans', id, set: { status, entryId, ...touched() } }]);
   },
   remove(id: string) {
-    db.update(plans).set(removed()).where(eq(plans.id, id)).run();
+    push([{ op: 'patch', table: 'plans', id, set: removed() }]);
   },
   restore(id: string) {
-    db.update(plans).set({ deletedAt: null, ...touched() }).where(eq(plans.id, id)).run();
+    push([{ op: 'patch', table: 'plans', id, set: { deletedAt: null, ...touched() } }]);
   },
   /**
    * Save a week's sessions: for each system, the days (Monday-first indexes) and a usual time.
@@ -89,43 +87,24 @@ export const plansRepo = {
   ) {
     const weekEnd = addDays(weekStartKey, 6);
     const start = from > weekStartKey ? from : weekStartKey;
-    db.transaction((tx) => {
-      const existing: Plan[] = tx
-        .select()
-        .from(plans)
-        .where(and(eq(plans.kind, 'system'), gte(plans.day, start), lte(plans.day, weekEnd), isNull(plans.deletedAt)))
-        .all();
-      const keep = new Set<string>();
-      for (const p of existing) {
-        if (p.systemId && isDone(p.systemId, p.day)) keep.add(`${p.systemId}:${p.day}`);
-        else tx.update(plans).set(removed()).where(eq(plans.id, p.id)).run();
+    const existing = useData.getState().plans.filter((p) => p.kind === 'system' && p.day >= start && p.day <= weekEnd);
+    const ops: Op[] = [];
+    const keep = new Set<string>();
+    for (const p of existing) {
+      if (p.systemId && isDone(p.systemId, p.day)) keep.add(`${p.systemId}:${p.day}`);
+      else ops.push({ op: 'patch', table: 'plans', id: p.id, set: removed() });
+    }
+    const positions = new Map<string, number>();
+    for (const { systemId, days, time } of sessions) {
+      for (const d of days) {
+        const day = addDays(weekStartKey, d);
+        if (day < start) continue;
+        if (keep.has(`${systemId}:${day}`) || isDone(systemId, day)) continue;
+        const position = positions.get(day) ?? 0;
+        positions.set(day, position + 1);
+        ops.push({ op: 'insert', table: 'plans', row: session(systemId, day, time, position) });
       }
-      const positions = new Map<string, number>();
-      for (const { systemId, days, time } of sessions) {
-        for (const d of days) {
-          const day = addDays(weekStartKey, d);
-          if (day < start) continue;
-          if (keep.has(`${systemId}:${day}`) || isDone(systemId, day)) continue;
-          const position = positions.get(day) ?? 0;
-          positions.set(day, position + 1);
-          tx.insert(plans)
-            .values({
-              ...stamp(),
-              day,
-              time,
-              kind: 'system',
-              systemId,
-              identityId: null,
-              title: null,
-              metricId: null,
-              amount: null,
-              status: 'planned',
-              entryId: null,
-              position,
-            })
-            .run();
-        }
-      }
-    });
+    }
+    push(ops);
   },
 };

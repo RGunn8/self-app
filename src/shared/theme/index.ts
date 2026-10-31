@@ -2,6 +2,7 @@ import { useColorScheme } from 'react-native';
 
 import { useSettings } from '@/features/settings/useSettings';
 import {
+  chipColors,
   colors,
   darkColors,
   elevation,
@@ -63,7 +64,7 @@ const light: Palette = {
   onSelected: colors.neutral[100],
   field: colors.neutral[100],
   fieldBorder: colors.neutral[400],
-  chip: colors.neutral[200],
+  chip: chipColors.light,
   accents: identityAccents,
 };
 
@@ -86,7 +87,7 @@ const dark: Palette = {
   onSelected: colors.neutral[900],
   field: darkColors.cardRaised,
   fieldBorder: colors.neutral[700],
-  chip: darkColors.cardRaised,
+  chip: chipColors.dark,
   accents: identityAccentsDark,
 };
 

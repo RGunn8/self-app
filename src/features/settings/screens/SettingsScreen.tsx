@@ -3,8 +3,11 @@ import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 
+import { AccountSection } from '@/features/account/components/AccountSection';
+import { ProSection } from '@/features/billing/components/ProSection';
 import { identitiesRepo } from '@/features/identities/repo';
 import { DAY_LIMIT_MAX, DAY_LIMIT_MIN } from '@/features/planning/domain';
+import { TimeChoice } from '@/features/planning/components/TimeChoice';
 import { setPlanReminders } from '@/features/planning/reminders';
 import { pickAndRestore, shareBackup } from '@/features/settings/backup';
 import { settingsRepo } from '@/features/settings/repo';
@@ -14,7 +17,7 @@ import { toast } from '@/shared/components/toast';
 import { HeaderAction, ListRow, NavHeader, Overline, Row, Screen, Segmented } from '@/shared/components/ui';
 import { clearAll, seedDemo } from '@/shared/db/seed';
 import { dayKey } from '@/shared/lib/dates';
-import { loadSnapshot, useData } from '@/shared/store/data';
+import { useData } from '@/shared/store/data';
 import { useTheme } from '@/shared/theme';
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
@@ -39,7 +42,6 @@ export default function SettingsScreen() {
 
   const update = (patch: Parameters<typeof settingsRepo.update>[0]) => {
     settingsRepo.update(patch);
-    loadSnapshot();
     if ('checkinEnabled' in patch || 'checkinDay' in patch || 'checkinTime' in patch) scheduleWeeklyCheckin().catch(() => {});
   };
 
@@ -49,6 +51,14 @@ export default function SettingsScreen() {
       return;
     }
     update({ checkinEnabled: on });
+  };
+
+  const toggleNudges = async (on: boolean) => {
+    if (on && !(await requestCheckinPermission())) {
+      Alert.alert('Notifications are off', 'Turn on notifications for this app in iOS Settings to get encouragement on tough weeks.');
+      return;
+    }
+    update({ toughWeekNudges: on });
   };
 
   const exportCsv = async () => {
@@ -61,7 +71,7 @@ export default function SettingsScreen() {
     }
     const file = new File(Paths.cache, `identity-dashboard-${dayKey(Date.now())}.csv`);
     file.create({ overwrite: true });
-    file.write(rows.map((r) => r.map(csvCell).join(',')).join('\n'));
+    await file.write(rows.map((r) => r.map(csvCell).join(',')).join('\n'));
     await Sharing.shareAsync(file.uri, { mimeType: 'text/csv' });
   };
 
@@ -81,6 +91,19 @@ export default function SettingsScreen() {
         />
         {st.checkinEnabled ? <CheckinSchedule day={st.checkinDay} time={st.checkinTime} onChange={update} /> : null}
         <ListRow title="See last week" onPress={() => router.push('/week/latest')} />
+      </Group>
+
+      <Group title="Win the day">
+        <Text className="font-body-semibold text-label text-muted">Lock today’s trackers</Text>
+        <TimeChoice value={st.planLockTime ?? null} onChange={(v) => update({ planLockTime: v })} fallback="12:00" labels={['Never', 'At a time']} />
+        <Text className="font-body text-caption text-muted">
+          After this, today’s win trackers can’t change, so the target can’t move once the day is underway. Your note can. Days ahead are always open.
+        </Text>
+        <ListRow
+          title="Encourage me on tough weeks"
+          sub="An evening nudge when the week is behind, with how it can still end. Off unless you turn it on."
+          right={<Switch value={!!st.toughWeekNudges} onValueChange={(on) => { toggleNudges(on).catch(() => {}); }} trackColor={{ true: p.accent }} />}
+        />
       </Group>
 
       <Group title="Planning">
@@ -135,7 +158,7 @@ export default function SettingsScreen() {
             right={
               <Switch
                 value={st.planReminders}
-                onValueChange={(on) => setPlanReminders(on).then(() => loadSnapshot(['settings']))}
+                onValueChange={(on) => { setPlanReminders(on).catch(() => {}); }}
                 trackColor={{ true: p.accent }}
               />
             }
@@ -149,21 +172,6 @@ export default function SettingsScreen() {
           sub="A daily read on how you’re doing. It only fills; quiet days aren’t counted against you."
           right={<Switch value={st.dayScoreEnabled} onValueChange={(on) => update({ dayScoreEnabled: on })} trackColor={{ true: p.accent }} />}
         />
-        {st.planningEnabled ? (
-          <>
-            <Text className="font-body-semibold text-label text-muted">
-              Open the app on
-            </Text>
-            <Segmented
-              options={[
-                { key: 'identities', label: 'Identities' },
-                { key: 'today', label: 'Today' },
-              ]}
-              value={st.startTab}
-              onChange={(v) => update({ startTab: v })}
-            />
-          </>
-        ) : null}
         <Text className="font-body-semibold text-label text-muted">
           Alignment score
         </Text>
@@ -207,11 +215,16 @@ export default function SettingsScreen() {
           <ListRow title="Archived identities" right={<Text className="font-body-semibold text-label text-ink">0</Text>} />
         )}
         <ListRow title="Back up" sub="Save everything to one file you can keep in Files or iCloud Drive" onPress={() => shareBackup().catch(() => toast('Couldn’t create the backup'))} />
-        <ListRow title="Restore from backup" sub="Replaces the data on this phone with a backup file" onPress={() => pickAndRestore().catch(() => toast('Couldn’t open that file'))} />
+        <ListRow title="Restore from backup" sub="Replaces the data in your account with a backup file" onPress={() => pickAndRestore().catch(() => toast('Couldn’t open that file'))} />
         <ListRow title="Export data" sub="Every entry, identity and metric as CSV, for spreadsheets" onPress={exportCsv} />
       </Group>
 
+      <ProSection />
+
+      <AccountSection />
+
       <Group title="About">
+        <ListRow title="The method" sub="The ideas behind Self, in five pages" onPress={() => router.push('/about/method')} />
         <ListRow
           title="How alignment works"
           sub="Weighted average of each metric’s progress toward its goal over the last 28 days. Progress caps at 100%. Skipped and paused days are left out. Systems never count directly."
@@ -226,7 +239,7 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert('Load demo data?', 'This replaces all identities, metrics and entries.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Load', style: 'destructive', onPress: () => { seedDemo(); settingsRepo.update({ userName: 'Maya' }); loadSnapshot(); } },
+                { text: 'Load', style: 'destructive', onPress: () => { seedDemo({ replace: true }).catch(() => toast('Couldn’t load demo data')); } },
               ])
             }
           />
@@ -235,7 +248,7 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert('Erase everything?', 'This cannot be undone.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Erase', style: 'destructive', onPress: () => { clearAll(); loadSnapshot(); } },
+                { text: 'Erase', style: 'destructive', onPress: () => { clearAll().catch(() => toast('Couldn’t erase everything')); } },
               ])
             }
           />

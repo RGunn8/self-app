@@ -7,6 +7,7 @@ import {
   type PressableProps,
   Text,
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   View,
   type ViewProps,
@@ -181,9 +182,9 @@ export function Segmented<K extends string>({
             onPress={() => onChange(o.key)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
-            className={cx('flex-1 items-center rounded-pill py-[9px]', on && 'bg-card')}
-            style={on ? elevation.sm : null}>
-            <Text className="font-body-semibold text-ink text-[14px]">
+            // The selected option uses the strong "selected" fill so it reads clearly in light and dark.
+            className={cx('flex-1 items-center rounded-pill py-[9px]', on && 'bg-selected')}>
+            <Text className={cx('text-[14px]', on ? 'font-body-bold text-on-selected' : 'font-body-semibold text-ink')}>
               {o.label}
             </Text>
           </Pressable>
@@ -249,7 +250,7 @@ export function Field({
   );
 }
 
-export function Input({ multiline, className, ref, ...rest }: TextInputProps & { ref?: React.Ref<TextInput> }) {
+export function Input({ multiline, className, ref, ...rest }: TextInputProps & { ref?: React.Ref<TextInputInstance> }) {
   const p = useTheme();
   return (
     <TextInput

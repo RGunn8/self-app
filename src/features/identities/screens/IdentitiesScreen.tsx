@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import { Pressable, SectionList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { createIdentity } from '@/features/identities/actions';
+import { DemoBanner } from '@/features/account/components/DemoBanner';
 import { IdentityCard } from '@/features/identities/components/IdentityCard';
 import { PRIORITIES, useIdentityViews } from '@/features/identities/views';
 import { TodayStrip } from '@/features/planning/components/TodayStrip';
@@ -42,6 +44,7 @@ export default function IdentitiesTab() {
 
   const header = (
     <View className="gap-1 pb-2">
+      <DemoBanner />
       <Row className="justify-between">
         <Text className="font-body text-body-sm text-muted">
           {greeting()}
@@ -80,7 +83,7 @@ export default function IdentitiesTab() {
           <EmptyState
             title="Start with one identity"
             body="You’ll decide what it means and what to track. For example: a runner, a present parent, a writer."
-            action={<Button label="Create your first identity" onPress={() => router.push('/identity/create')} className="self-stretch" />}
+            action={<Button label="Create your first identity" onPress={createIdentity} className="self-stretch" />}
           />
         }
         ListFooterComponent={
@@ -109,9 +112,9 @@ export default function IdentitiesTab() {
                   </Card>
                 </>
               ) : null}
-              <Button kind="dashed" label="+ New identity" onPress={() => router.push('/identity/create')} />
+              <Button kind="dashed" label="+ New identity" onPress={createIdentity} />
             </View>
-          ) : null
+          ) : undefined
         }
       />
     </View>

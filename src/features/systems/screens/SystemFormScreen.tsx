@@ -89,7 +89,7 @@ export default function SystemForm() {
         style: 'destructive',
         onPress: () => {
           systemsRepo.remove(existing!.id);
-          router.dismissTo('/');
+          router.dismissTo('/identities');
         },
       },
     ]);

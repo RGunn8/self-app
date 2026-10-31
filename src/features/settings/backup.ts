@@ -6,40 +6,22 @@ import { Alert } from 'react-native';
 
 import { scheduleWeeklyCheckin } from '@/features/week/notifications';
 import { toast } from '@/shared/components/toast';
-import { type Backup, BACKUP_TABLES, buildBackup, parseBackup, type Row } from '@/shared/db/backup';
-import { sqlite } from '@/shared/db/client';
+import { type Backup, BACKUP_TABLES, buildBackup, fromBackupTables, parseBackup, toBackupTables } from '@/shared/db/backup';
+import { dumpAll, replaceTables } from '@/shared/db/client';
 import { dayKey } from '@/shared/lib/dates';
-import { loadSnapshot } from '@/shared/store/data';
 
-function readAll(): Backup {
-  const tables: Record<string, Row[]> = {};
-  for (const t of BACKUP_TABLES) tables[t] = sqlite.getAllSync<Row>(`SELECT * FROM ${t}`);
-  return buildBackup(tables);
-}
+const readAll = async (): Promise<Backup> => buildBackup(toBackupTables(await dumpAll()));
 
-function writeFile(dir: typeof Paths.cache, name: string, backup: Backup): File {
+async function writeFile(dir: typeof Paths.cache, name: string, backup: Backup): Promise<File> {
   const file = new File(dir, name);
   file.create({ overwrite: true });
-  file.write(JSON.stringify(backup));
+  await file.write(JSON.stringify(backup));
   return file;
 }
 
 export async function shareBackup() {
-  const file = writeFile(Paths.cache, `identity-dashboard-backup-${dayKey(Date.now())}.json`, readAll());
+  const file = await writeFile(Paths.cache, `identity-dashboard-backup-${dayKey(Date.now())}.json`, await readAll());
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' });
-}
-
-function replaceAll(backup: Backup) {
-  sqlite.withTransactionSync(() => {
-    for (const t of BACKUP_TABLES) sqlite.runSync(`DELETE FROM ${t}`);
-    for (const t of BACKUP_TABLES) {
-      for (const row of backup.tables[t] ?? []) {
-        const cols = Object.keys(row);
-        if (cols.length === 0) continue;
-        sqlite.runSync(`INSERT INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((c) => row[c]));
-      }
-    }
-  });
 }
 
 export async function pickAndRestore() {
@@ -54,21 +36,21 @@ export async function pickAndRestore() {
   Alert.alert(
     'Replace all data?',
     `This backup from ${new Date(backup.exportedAt).toLocaleDateString()} has ${counts.identities} identities and ${counts.entries} entries. ` +
-      'Everything on this phone is replaced. A copy of your current data is saved first.',
+      'Everything in your account is replaced. A copy of your current data is saved on this phone first.',
     [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Replace',
         style: 'destructive',
-        onPress: () => {
+        onPress: async () => {
           try {
-            writeFile(Paths.document, `before-restore-${Date.now()}.json`, readAll());
-            replaceAll(backup);
+            await writeFile(Paths.document, `before-restore-${Date.now()}.json`, await readAll());
+            await replaceTables(BACKUP_TABLES, fromBackupTables(backup));
           } catch {
-            Alert.alert('Restore failed', 'Nothing was changed.');
+            // Tables are replaced one at a time, so a failure can leave a partial restore; the saved copy undoes it.
+            Alert.alert('Restore failed', 'Your data from before is saved in the app’s documents as before-restore-….json.');
             return;
           }
-          loadSnapshot();
           scheduleWeeklyCheckin().catch(() => {});
           toast('Backup restored');
         },

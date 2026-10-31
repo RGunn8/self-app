@@ -39,10 +39,10 @@ export function Toast() {
       exiting={FadeOutDown}
       pointerEvents="box-none"
       // Reanimated's Animated.View isn't mapped by NativeWind, so it keeps inline styles.
-      style={{ position: 'absolute', left: layout.screenGutter, right: layout.screenGutter, bottom: insets.bottom + 130 }}>
+      style={{ position: 'absolute', left: layout.screenGutter + insets.left, right: layout.screenGutter + insets.right, bottom: insets.bottom + 130 }}>
       <View
         accessibilityLiveRegion="polite"
-        className="flex-row items-center gap-3 rounded-md bg-neutral-900 px-4 py-3 dark:bg-card-raised"
+        className="flex-row items-center gap-3 rounded-md bg-neutral-900 px-4 py-3 dark:bg-neutral-700"
         style={elevation.lg}>
         <Text className="text-neutral-100 flex-1 font-body text-[14px]">
           {message}

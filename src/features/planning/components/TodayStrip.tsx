@@ -62,7 +62,7 @@ export function TodayStrip() {
 
   return (
     <Pressable
-      onPress={() => router.navigate('/today')}
+      onPress={() => router.navigate('/')}
       accessibilityRole="button"
       accessibilityLabel={`Today: ${up.earlier ? 'from earlier' : 'next'} ${next.title}${next.time ? ` at ${formatTime(next.time)}` : ''}, ${rest} more planned`}
       className="mt-3 flex-row items-center gap-3 rounded-md bg-card px-4 py-3 active:bg-chip">

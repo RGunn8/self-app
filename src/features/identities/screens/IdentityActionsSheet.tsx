@@ -1,14 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChartLine, Pause, PencilLine, Play, RotateCcw, Undo2 } from 'lucide-react-native';
+import { ChartLine, Pause, PencilLine, Play, RotateCcw, Trash2, Undo2 } from 'lucide-react-native';
 import { ScrollView, Text, View } from 'react-native';
 
-import { confirmRestart, resumeIdentity, undoRestart } from '@/features/identities/actions';
+import { confirmDelete, confirmRestart, resumeIdentity, undoRestart } from '@/features/identities/actions';
 import { useIdentityView } from '@/features/identities/views';
 import { ICON_STROKE, ListRow } from '@/shared/components/ui';
 import { fmt } from '@/shared/lib/dates';
 import { useTheme } from '@/shared/theme';
 
-/** The identity's ••• menu: pause or resume, restart, edit, journey. */
+/** The identity’s ••• menu: pause or resume, restart, journey, edit, delete. */
 export default function IdentityActionsSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const p = useTheme();
@@ -49,6 +49,13 @@ export default function IdentityActionsSheet() {
       <View className="h-2" />
       <ListRow left={icon(ChartLine)} title="Journey" onPress={() => router.replace(`/identity/${identity.id}/journey`)} />
       <ListRow left={icon(PencilLine)} title="Edit" onPress={() => router.replace(`/identity/${identity.id}/edit`)} />
+      <View className="h-2" />
+      <ListRow
+        left={icon(Trash2)}
+        title="Delete"
+        sub="Remove this identity. You can undo right after."
+        onPress={() => confirmDelete(identity, () => router.dismissTo('/identities'))}
+      />
     </ScrollView>
   );
 }

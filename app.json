@@ -43,15 +43,10 @@
       "expo-sqlite",
       "@react-native-community/datetimepicker",
       "expo-sharing",
+      "./plugins/withoutPushEntitlement",
       "expo-notifications",
-      [
-        "expo-build-properties",
-        {
-          "ios": {
-            "enableSceneSupport": true
-          }
-        }
-      ]
+      "expo-build-properties",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

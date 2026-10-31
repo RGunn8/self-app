@@ -38,7 +38,7 @@ export function syncPlanReminders(): Promise<void> {
       for (const r of remindersToSchedule(planDataOf(s), new Date())) {
         await Notifications.scheduleNotificationAsync({
           identifier: `${PREFIX}${r.planId}`,
-          content: { title: r.title, body: r.body, data: { url: '/today' } },
+          content: { title: r.title, body: r.body, data: { url: '/' } },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at },
         });
       }

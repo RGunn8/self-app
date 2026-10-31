@@ -31,9 +31,12 @@ Run lint and typecheck before declaring any task done.
 
 ## Project structure
 
-- `src/features/<feature>/` owns everything for one feature: `model.ts` (Drizzle tables + row types), `repo.ts` (all writes), `domain.ts` (pure logic), `views.ts` (derived read hooks), stores, `components/`, `screens/`, `__tests__/`.
-- `src/shared/` holds code used across features: `components/` (ui, charts, toast), `db/` (client, migrations, seed; `schema.ts` only re-exports each feature's `model.ts`), `lib/dates.ts`, `store/data.ts` (the snapshot), `theme/`.
-- New tables go in the owning feature's `model.ts` and must be re-exported from `src/shared/db/schema.ts`.
+- `src/features/<feature>/` owns everything for one feature: `model.ts` (Convex table validators + row types), `repo.ts` (all writes, as ops pushed through `push()` in `src/shared/db/client.ts`), `domain.ts` (pure logic), `views.ts` (derived read hooks), stores, `components/`, `screens/`, `__tests__/`.
+- `src/shared/` holds code used across features: `components/` (ui, charts, toast), `db/` (Convex client, write ops, backup, seed; `schema.ts` only gathers each feature's `model.ts`), `convex/` (the schema built from it, and `sync.ts`: one live snapshot query and one batched write), `lib/dates.ts`, `store/data.ts` (the snapshot), `theme/`.
+- New tables go in the owning feature's `model.ts` and must be added to `tables` and `fields` in `src/shared/db/schema.ts`. Run `npx convex dev` to push schema changes; bump `SCHEMA_VERSION` in `src/shared/db/backup.ts`.
+- `entitlements` and `usage` are server-only (`SERVER_TABLES` in `src/shared/db/schema.ts`): written by `convex/billing.ts` (RevenueCat webhook at `/revenuecat`), never by app ops. Tables without `deletedAt` are read whole by the snapshot (`softDeleted()`).
+- Self Pro gating: check with `usePro()` / `requirePro(feature)` from `src/features/billing/views.ts` in the app, and with `proFor()` from `convex/billing.ts` on the server for anything that costs money or must not be bypassed. Free limits live in `src/features/billing/domain.ts`. `PRO_FOR_ALL=1` on a dev deployment makes everyone Pro for testing.
+- Data is per account (Convex Auth, email + password). Define tables with `syncedTable()` / `userTable()` from `src/shared/db/columns.ts`: they add the owner (`userId`) and the per-user indexes. The server stamps and checks `userId` in `convex/sync.ts`; the app never sends or sees it, and every Convex function must scope by `getAuthUserId`.
 
 ## Styling
 

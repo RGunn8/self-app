@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
+import { OnboardingProgress } from '@/features/onboarding/components/OnboardingProgress';
 import { settingsRepo } from '@/features/settings/repo';
 import { Button, NavHeader, Row, Screen } from '@/shared/components/ui';
-import { loadSnapshot } from '@/shared/store/data';
 import { useTheme } from '@/shared/theme';
 
 /** Planning is optional, so it's a choice from day one. It can be changed in Settings. */
@@ -12,7 +12,6 @@ export default function PlanningOnboarding() {
 
   const choose = (planningEnabled: boolean) => () => {
     settingsRepo.update({ planningEnabled });
-    loadSnapshot(['settings']);
     router.push('/onboarding/day');
   };
 
@@ -23,6 +22,7 @@ export default function PlanningOnboarding() {
 
   return (
     <Screen header={<NavHeader />}>
+      <OnboardingProgress step="planning" />
       <Text className="font-heading text-display-lg text-ink">Plan when you’ll act?</Text>
       <Text className="font-body text-body-lg text-muted">
         Choose days and times for your routines, and small intentions for who you want to be. Deciding when makes it far more likely to happen.

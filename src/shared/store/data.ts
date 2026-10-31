@@ -1,18 +1,21 @@
-// In-memory snapshot of the local database, reloaded whenever SQLite reports a write.
-// Screens select from it and derive scores with the pure functions in each feature’s domain.ts.
-import { isNull } from 'drizzle-orm';
+// In-memory snapshot of the Convex data, refreshed whenever the live query changes (including
+// optimistic writes). Screens select from it and derive scores with the pure functions in each feature’s domain.ts.
+import { api } from '@convex/_generated/api';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
-import { identities, type Identity, pauses, type Pause } from '@/features/identities/model';
-import { entries, type Entry } from '@/features/logging/model';
+import type { Entitlement } from '@/features/billing/model';
+import type { DayGoal, DayRecord } from '@/features/days/model';
+import type { Identity, Pause } from '@/features/identities/model';
+import type { Entry } from '@/features/logging/model';
 import { type EntryPoint, toEntryPoint } from '@/features/metrics/domain';
-import { type Plan, plans } from '@/features/planning/model';
-import { identityMetrics, type IdentityMetric, metrics, type Metric } from '@/features/metrics/model';
-import { type Settings } from '@/features/settings/model';
-import { DEFAULT_SETTINGS, settingsRepo } from '@/features/settings/repo';
-import { systemCompletions, type SystemCompletion, systemIdentities, type SystemIdentity, systems, type System, systemSteps, type SystemStep } from '@/features/systems/model';
-import { db, onDatabaseChange } from '@/shared/db/client';
+import type { IdentityMetric, Metric } from '@/features/metrics/model';
+import type { Plan } from '@/features/planning/model';
+import { DEFAULT_SETTINGS, type Settings } from '@/features/settings/model';
+import type { System, SystemCompletion, SystemIdentity, SystemStep } from '@/features/systems/model';
+import { convex } from '@/shared/db/client';
+import type { Row, Tables } from '@/shared/db/ops';
+import type { TableName } from '@/shared/db/schema';
 import { today } from '@/shared/lib/dates';
 
 export interface Snapshot {
@@ -33,7 +36,15 @@ export interface Snapshot {
   systemIdentities: SystemIdentity[];
   completions: SystemCompletion[];
   plans: Plan[];
+  /** Win-the-day intentions and reviews. */
+  days: DayRecord[];
+  /** Trackers picked as a day's win conditions. */
+  dayGoals: DayGoal[];
   settings: Settings;
+  /** Self Pro, as the server sees it (src/features/billing). Null: free. */
+  entitlement: Entitlement | null;
+  /** Set when the live query fails (bad URL, schema mismatch); the app shows it instead of a blank screen. */
+  error: string | null;
 }
 
 const empty: Snapshot = {
@@ -52,7 +63,11 @@ const empty: Snapshot = {
   systemIdentities: [],
   completions: [],
   plans: [],
+  days: [],
+  dayGoals: [],
   settings: DEFAULT_SETTINGS,
+  entitlement: null,
+  error: null,
 };
 
 export const useData = create<Snapshot>(() => empty);
@@ -63,15 +78,18 @@ export const pointsOf = (s: Pick<Snapshot, 'pointsByMetric'>, metricId: string) 
 
 const live = <T extends { deletedAt: number | null }>(rows: T[]) => rows.filter((r) => r.deletedAt === null);
 
-/** How to reload each table into the snapshot. */
-const loaders: Record<string, () => Partial<Snapshot>> = {
-  identities: () => ({ identities: live(db.select().from(identities).all()).sort((a, b) => a.createdAt - b.createdAt) }),
-  metrics: () => ({ metrics: live(db.select().from(metrics).all()) }),
-  identity_metrics: () => ({
-    links: live(db.select().from(identityMetrics).all()).sort((a, b) => b.weight - a.weight || a.createdAt - b.createdAt),
+// Rows arrive as generic cells; each table's validator in its model.ts guarantees the shape.
+const as = <T>(rows: Row[] | undefined) => (rows ?? []) as unknown as T[];
+
+/** How to turn each table's rows into the snapshot. */
+const loaders: { [K in TableName]?: (rows: Row[] | undefined) => Partial<Snapshot> } = {
+  identities: (r) => ({ identities: live(as<Identity>(r)).sort((a, b) => a.createdAt - b.createdAt) }),
+  metrics: (r) => ({ metrics: live(as<Metric>(r)) }),
+  identity_metrics: (r) => ({
+    links: live(as<IdentityMetric>(r)).sort((a, b) => b.weight - a.weight || a.createdAt - b.createdAt),
   }),
-  entries: () => {
-    const all = db.select().from(entries).where(isNull(entries.deletedAt)).all();
+  entries: (r) => {
+    const all = live(as<Entry>(r));
     all.sort((a, b) => b.loggedAt - a.loggedAt);
     const points = all.map(toEntryPoint);
     const pointsByMetric = new Map<string, EntryPoint[]>();
@@ -82,25 +100,54 @@ const loaders: Record<string, () => Partial<Snapshot>> = {
     }
     return { entries: all, points, pointsByMetric };
   },
-  pauses: () => ({ pauses: live(db.select().from(pauses).all()) }),
-  systems: () => ({ systems: live(db.select().from(systems).all()).sort((a, b) => a.createdAt - b.createdAt) }),
-  system_steps: () => ({ steps: live(db.select().from(systemSteps).all()).sort((a, b) => a.position - b.position) }),
-  system_identities: () => ({ systemIdentities: live(db.select().from(systemIdentities).all()) }),
-  system_completions: () => ({ completions: live(db.select().from(systemCompletions).all()) }),
-  plans: () => ({ plans: live(db.select().from(plans).all()) }),
-  settings: () => ({ settings: settingsRepo.get() }),
+  pauses: (r) => ({ pauses: live(as<Pause>(r)) }),
+  systems: (r) => ({ systems: live(as<System>(r)).sort((a, b) => a.createdAt - b.createdAt) }),
+  system_steps: (r) => ({ steps: live(as<SystemStep>(r)).sort((a, b) => a.position - b.position) }),
+  system_identities: (r) => ({ systemIdentities: live(as<SystemIdentity>(r)) }),
+  system_completions: (r) => ({ completions: live(as<SystemCompletion>(r)) }),
+  plans: (r) => ({ plans: live(as<Plan>(r)) }),
+  days: (r) => ({ days: live(as<DayRecord>(r)) }),
+  entitlements: (r) => ({ entitlement: as<Entitlement>(r)[0] ?? null }),
+  day_goals: (r) => ({ dayGoals: live(as<DayGoal>(r)).sort((a, b) => a.position - b.position) }),
+  // Defaults fill fields a row predates (optional in the schema); a stored null is kept as null.
+  settings: (r) => {
+    const row = as<Settings>(r)[0];
+    const present = row ? Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined)) : {};
+    return { settings: { ...DEFAULT_SETTINGS, ...present } };
+  },
 };
 
+/** Cheap change check: every write bumps updatedAt, and soft deletes are writes. */
+const signature = (rows: Row[] | undefined) => {
+  let sum = 0;
+  for (const r of rows ?? []) sum += (r.updatedAt as number) ?? 0;
+  return `${rows?.length ?? 0}:${sum}`;
+};
+let signatures: Partial<Record<TableName, string>> = {};
+
 /**
- * Reload the snapshot. With `tables`, only those are re-read; every other array keeps its
- * identity, so narrow selectors (`useData((s) => s.metrics)`) skip re-rendering.
+ * Fold a query result into the snapshot. Only changed tables are rebuilt; every other array keeps
+ * its identity, so narrow selectors (`useData((s) => s.metrics)`) skip re-rendering.
  */
-export function loadSnapshot(tables?: Iterable<string>) {
-  const names = tables ? [...new Set(tables)].filter((t) => t in loaders) : Object.keys(loaders);
-  if (tables && names.length === 0) return;
+function load(tables: Tables, force = false) {
   const patch: Partial<Snapshot> = {};
-  for (const t of names) Object.assign(patch, loaders[t]());
-  useData.setState((s) => ({ ...patch, ready: true, version: s.version + 1, day: today() }));
+  let changed = false;
+  for (const [t, loader] of Object.entries(loaders) as [TableName, (rows: Row[] | undefined) => Partial<Snapshot>][]) {
+    const sig = signature(tables[t]);
+    if (!force && signatures[t] === sig) continue;
+    signatures[t] = sig;
+    Object.assign(patch, loader(tables[t]));
+    changed = true;
+  }
+  if (!changed && useData.getState().ready) return;
+  useData.setState((s) => ({ ...patch, ready: true, error: null, version: s.version + 1, day: today() }));
+}
+
+let lastResult: Tables | null = null;
+
+/** Re-derive everything from the last result (the date changed). */
+export function loadSnapshot() {
+  if (lastResult) load(lastResult, true);
 }
 
 let dayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -132,22 +179,45 @@ function watchDay() {
   });
 }
 
-let timer: ReturnType<typeof setTimeout> | null = null;
-let pending = new Set<string>();
 let unsubscribe: (() => void) | null = null;
 
-/** Start listening for writes. Bursts (a transaction) collapse into one reload of the tables they touched. */
-export function startDataSync() {
-  loadSnapshot();
+/**
+ * Subscribe to the signed-in person's live snapshot. Writes from any device, and this one's
+ * optimistic ones, arrive here. Returns the stop that sign-out calls.
+ */
+export function startDataSync(): () => void {
   watchDay();
   unsubscribe?.();
-  unsubscribe = onDatabaseChange((table) => {
-    pending.add(table);
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      const tables = pending;
-      pending = new Set();
-      loadSnapshot(tables);
-    }, 16);
-  });
+  signatures = {};
+  let client;
+  try {
+    client = convex();
+  } catch (e) {
+    useData.setState({ error: e instanceof Error ? e.message : String(e) });
+    return stopDataSync;
+  }
+  const watch = client.watchQuery(api.sync.snapshot, {});
+  const onUpdate = () => {
+    try {
+      const result = watch.localQueryResult();
+      if (!result) return;
+      lastResult = result;
+      load(result);
+    } catch (e) {
+      console.error('Snapshot query failed', e);
+      useData.setState({ error: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  unsubscribe = watch.onUpdate(onUpdate);
+  onUpdate();
+  return stopDataSync;
+}
+
+/** Stop listening and forget the last person's data, so nothing of theirs is on screen after sign-out. */
+export function stopDataSync() {
+  unsubscribe?.();
+  unsubscribe = null;
+  lastResult = null;
+  signatures = {};
+  useData.setState({ ...empty, day: today() });
 }

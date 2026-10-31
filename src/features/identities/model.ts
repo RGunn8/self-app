@@ -1,35 +1,40 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type Infer, v } from 'convex/values';
 
-import { base } from '@/shared/db/columns';
+import { base, nullable, syncedTable } from '@/shared/db/columns';
 
-export type Priority = 'core' | 'important' | 'supporting';
+export const priority = v.union(v.literal('core'), v.literal('important'), v.literal('supporting'));
+export type Priority = Infer<typeof priority>;
 
-export const identities = sqliteTable('identities', {
+export const identityFields = v.object({
   ...base,
-  name: text('name').notNull(),
-  description: text('description'),
-  priority: text('priority').$type<Priority>().notNull(),
-  marker: text('marker').notNull(),
-  accent: text('accent').notNull(),
-  archivedAt: integer('archived_at'),
+  name: v.string(),
+  description: nullable(v.string()),
+  priority,
+  marker: v.string(),
+  accent: v.string(),
+  archivedAt: nullable(v.number()),
   /** YYYY-MM-DD. Alignment, votes and the getting-started path count from here; older entries stay. */
-  restartedAt: text('restarted_at'),
+  restartedAt: nullable(v.string()),
 });
 
-export const identityPriorityHistory = sqliteTable('identity_priority_history', {
+export const identityPriorityHistoryFields = v.object({
   ...base,
-  identityId: text('identity_id').notNull(),
-  priority: text('priority').$type<Priority>().notNull(),
-  fromDate: text('from_date').notNull(), // YYYY-MM-DD
+  identityId: v.string(),
+  priority,
+  fromDate: v.string(), // YYYY-MM-DD
 });
 
-export const pauses = sqliteTable('pauses', {
+export const pauseFields = v.object({
   ...base,
-  identityId: text('identity_id').notNull(),
-  startDate: text('start_date').notNull(), // YYYY-MM-DD inclusive
-  endDate: text('end_date'), // YYYY-MM-DD inclusive, null = until resumed
-  reason: text('reason'),
+  identityId: v.string(),
+  startDate: v.string(), // YYYY-MM-DD inclusive
+  endDate: nullable(v.string()), // YYYY-MM-DD inclusive, null = until resumed
+  reason: nullable(v.string()),
 });
 
-export type Identity = typeof identities.$inferSelect;
-export type Pause = typeof pauses.$inferSelect;
+export const identities = syncedTable(identityFields);
+export const identityPriorityHistory = syncedTable(identityPriorityHistoryFields);
+export const pauses = syncedTable(pauseFields);
+
+export type Identity = Infer<typeof identityFields>;
+export type Pause = Infer<typeof pauseFields>;

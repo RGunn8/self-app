@@ -4,11 +4,12 @@ import { Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { OnboardingProgress } from '@/features/onboarding/components/OnboardingProgress';
 import { settingsRepo } from '@/features/settings/repo';
 import { Button, Input, KEYBOARD_OFFSET } from '@/shared/components/ui';
 import { space, useTheme } from '@/shared/theme';
 
-/** One screen, one idea. No account in V1; data lives on the device. */
+/** One screen, one idea: right after sign-up, what to call you. */
 export default function Welcome() {
   const p = useTheme();
   const insets = useSafeAreaInsets();
@@ -19,6 +20,7 @@ export default function Welcome() {
       keyboardShouldPersistTaps="handled"
       className="bg-bg"
       contentContainerClassName="grow px-gutter" contentContainerStyle={{ paddingTop: insets.top + space.xxl, paddingBottom: insets.bottom + space.xl }}>
+      <OnboardingProgress step="welcome" />
       <View className="flex-1 justify-center gap-5">
         <View className="h-[200px]">
           <View className="absolute w-[170px] h-[170px] rounded-[85px] left-0 top-2.5" style={{ backgroundColor: p.accents.runner.tint }} />
@@ -38,7 +40,7 @@ export default function Welcome() {
         label="Get started"
         onPress={() => {
           if (name.trim()) settingsRepo.update({ userName: name.trim() });
-          router.push('/onboarding/checkin');
+          router.push('/onboarding/who');
         }}
       />
     </KeyboardAwareScrollView>

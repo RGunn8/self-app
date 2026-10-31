@@ -1,4 +1,4 @@
-// Row stamps. Rows are soft-deleted (deletedAt) so a later sync can carry deletes.
+// Row stamps. Rows are soft-deleted (deletedAt) so undo can bring them back exactly.
 import { randomUUID } from 'expo-crypto';
 
 export const stamp = () => {

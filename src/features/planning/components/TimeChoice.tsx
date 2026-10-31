@@ -12,12 +12,23 @@ const toDate = (time: string) => {
 };
 
 /** "Anytime" or a specific time (HH:mm). Planning a time is optional, never required. */
-export function TimeChoice({ value, onChange, fallback = '09:00' }: { value: string | null; onChange: (time: string | null) => void; fallback?: string }) {
+export function TimeChoice({
+  value,
+  onChange,
+  fallback = '09:00',
+  labels = ['Anytime', 'At a time'],
+}: {
+  value: string | null;
+  onChange: (time: string | null) => void;
+  fallback?: string;
+  /** The no-time and at-a-time choices. */
+  labels?: [string, string];
+}) {
   const p = useTheme();
   return (
     <Row className="flex-wrap">
-      <Chip label="Anytime" selected={value === null} onPress={() => onChange(null)} />
-      <Chip label="At a time" selected={value !== null} onPress={() => value === null && onChange(fallback)} />
+      <Chip label={labels[0]} selected={value === null} onPress={() => onChange(null)} />
+      <Chip label={labels[1]} selected={value !== null} onPress={() => value === null && onChange(fallback)} />
       {value !== null ? (
         <DateTimePicker
           value={toDate(value)}

@@ -7,7 +7,7 @@ import { ICON_STROKE } from '@/shared/components/ui';
 import { useData } from '@/shared/store/data';
 import { elevation, layout, space, useTheme } from '@/shared/theme';
 
-const HIDE_FAB_ON = new Set(['onboarding', 'log', 'metric-form', 'add-tracker', 'create', 'edit', 'pause', 'system-form', 'settings', 'entry', 'week', 'plan', 'actions', 'history', 'calendar']);
+const HIDE_FAB_ON = new Set(['onboarding', 'log', 'metric-form', 'add-tracker', 'create', 'edit', 'pause', 'system-form', 'settings', 'entry', 'week', 'plan', 'actions', 'history', 'calendar', 'day', 'wins', 'about', 'paywall']);
 
 /** The floating Log button. Reachable from everywhere except forms. Hidden until a metric exists. */
 export function LogFAB() {
@@ -22,8 +22,8 @@ export function LogFAB() {
       onPress={() => router.push('/log')}
       accessibilityRole="button"
       accessibilityLabel="Log"
-      className="absolute right-gutter h-fab flex-row items-center gap-2 rounded-pill bg-accent px-6 active:bg-accent-pressed"
-      style={[{ bottom: insets.bottom + (inTabs ? layout.tabBarHeight + space.md : space.xl) }, elevation.lg]}>
+      className="absolute h-fab flex-row items-center gap-2 rounded-pill bg-accent px-6 active:bg-accent-pressed"
+      style={[{ right: layout.screenGutter + insets.right, bottom: insets.bottom + (inTabs ? layout.tabBarHeight + space.md : space.xl) }, elevation.lg]}>
       <Plus size={20} color={p.onAccent} strokeWidth={ICON_STROKE} />
       <Text className="font-heading text-heading-button text-on-accent">
         Log

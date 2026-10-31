@@ -1,15 +1,17 @@
-import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type Infer, v } from 'convex/values';
 
-import type { Source } from '@/features/metrics/model';
-import { base } from '@/shared/db/columns';
+import { source } from '@/features/metrics/model';
+import { base, nullable, syncedTable } from '@/shared/db/columns';
 
-export const entries = sqliteTable('entries', {
+export const entryFields = v.object({
   ...base,
-  metricId: text('metric_id').notNull(),
-  value: real('value').notNull(),
-  loggedAt: integer('logged_at').notNull(),
-  source: text('source').$type<Source>().notNull(),
-  systemCompletionId: text('system_completion_id'),
+  metricId: v.string(),
+  value: v.number(),
+  loggedAt: v.number(),
+  source,
+  systemCompletionId: nullable(v.string()),
 });
 
-export type Entry = typeof entries.$inferSelect;
+export const entries = syncedTable(entryFields);
+
+export type Entry = Infer<typeof entryFields>;

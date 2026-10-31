@@ -1,8 +1,14 @@
 # Point the dev client at the local Metro server and wait for the app to load.
+# Another project's Metro may own 8081: pass `-e METRO_PORT=8083` to use a different port.
 appId: com.ryangunn.identitydashboard
 ---
-- launchApp
-- openLink: exp+self-app://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081
+# Clear state so the dev client forgets the last server (another project's Metro, say), then
+# open *with* our URL. QA simulators only: this wipes app data; Metro's EXPO_PUBLIC_SEED_DEMO=1 reseeds it.
+- launchApp:
+    clearState: true
+    stopApp: true
+- stopApp
+- openLink: "exp+self-app://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A${typeof METRO_PORT !== 'undefined' ? METRO_PORT : '8081'}"
 - runFlow:
     when:
       visible: "Open"

@@ -1,1 +1,1 @@
-export { default } from '@/features/identities/screens/IdentitiesScreen';
+export { default } from '@/features/planning/screens/TodayScreen';

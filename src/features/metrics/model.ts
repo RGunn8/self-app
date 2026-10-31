@@ -1,32 +1,41 @@
-import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type Infer, v } from 'convex/values';
 
-import { base } from '@/shared/db/columns';
+import { base, syncedTable } from '@/shared/db/columns';
 
-export type Aggregation = 'total' | 'average' | 'count' | 'max' | 'min';
-export type Period = 'day' | 'week' | 'month';
-export type Direction = 'atLeast' | 'atMost';
-export type Source = 'manual' | 'health';
-export type Weight = 1 | 2 | 4;
+export const aggregation = v.union(v.literal('total'), v.literal('average'), v.literal('count'), v.literal('max'), v.literal('min'));
+export const period = v.union(v.literal('day'), v.literal('week'), v.literal('month'));
+export const direction = v.union(v.literal('atLeast'), v.literal('atMost'));
+export const source = v.union(v.literal('manual'), v.literal('health'));
+export const weight = v.union(v.literal(1), v.literal(2), v.literal(4));
 
-export const metrics = sqliteTable('metrics', {
+export type Aggregation = Infer<typeof aggregation>;
+export type Period = Infer<typeof period>;
+export type Direction = Infer<typeof direction>;
+export type Source = Infer<typeof source>;
+export type Weight = Infer<typeof weight>;
+
+export const metricFields = v.object({
   ...base,
-  name: text('name').notNull(),
-  aggregation: text('aggregation').$type<Aggregation>().notNull(),
-  unit: text('unit').notNull(),
-  target: real('target').notNull(),
-  period: text('period').$type<Period>().notNull(),
-  direction: text('direction').$type<Direction>().notNull(),
-  source: text('source').$type<Source>().notNull(),
-  defaultAmount: real('default_amount').notNull(),
-  step: real('step').notNull(),
+  name: v.string(),
+  aggregation,
+  unit: v.string(),
+  target: v.number(),
+  period,
+  direction,
+  source,
+  defaultAmount: v.number(),
+  step: v.number(),
 });
 
-export const identityMetrics = sqliteTable('identity_metrics', {
+export const identityMetricFields = v.object({
   ...base,
-  identityId: text('identity_id').notNull(),
-  metricId: text('metric_id').notNull(),
-  weight: integer('weight').$type<Weight>().notNull(),
+  identityId: v.string(),
+  metricId: v.string(),
+  weight,
 });
 
-export type Metric = typeof metrics.$inferSelect;
-export type IdentityMetric = typeof identityMetrics.$inferSelect;
+export const metrics = syncedTable(metricFields);
+export const identityMetrics = syncedTable(identityMetricFields);
+
+export type Metric = Infer<typeof metricFields>;
+export type IdentityMetric = Infer<typeof identityMetricFields>;
