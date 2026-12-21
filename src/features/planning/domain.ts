@@ -1,7 +1,7 @@
 import { activePause, type PauseRange } from '@/features/identities/domain';
 import type { Plan, PlanKind, PlanStatus } from '@/features/planning/model';
 import type { System, SystemCompletion, SystemIdentity } from '@/features/systems/model';
-import { addDays, daysBetween, dayKey, parseDay, weekStart } from '@/shared/lib/dates';
+import { addDays, daysBetween, dayKey, diffDays, parseDay, weekStart } from '@/shared/lib/dates';
 
 export interface PlanData {
   plans: Plan[];
@@ -53,6 +53,19 @@ export function planItem(plan: Plan, data: PlanData): PlanItem | null {
   return { plan, kind: 'intention', title: plan.title ?? '', identityIds: [identity.id], time: plan.time, status: plan.status };
 }
 
+export type DaySlot = 'Morning' | 'Day' | 'Evening' | 'Anytime';
+
+/** Morning before noon, Day until 5, Evening after. Untimed items sit in Anytime. */
+export function daySlot(time: string | null): DaySlot {
+  if (!time) return 'Anytime';
+  const hour = Number(time.slice(0, 2));
+  if (hour < 12) return 'Morning';
+  if (hour < 17) return 'Day';
+  return 'Evening';
+}
+
+export const DAY_SLOTS: DaySlot[] = ['Morning', 'Day', 'Evening', 'Anytime'];
+
 /** The day's plans: timed ones by time, then anytime ones in the order they were added. */
 export function dayPlan(day: string, data: PlanData): PlanItem[] {
   return data.plans
@@ -65,6 +78,26 @@ export function dayPlan(day: string, data: PlanData): PlanItem[] {
       if (b.time) return 1;
       return a.plan.position - b.plan.position || a.plan.createdAt - b.plan.createdAt;
     });
+}
+
+/** `ids` with `id` moved one place up (-1) or down (1); unchanged at either end. */
+export function moveOne(ids: string[], id: string, dir: -1 | 1): string[] {
+  const i = ids.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return ids;
+  const next = [...ids];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+/**
+ * Where a task dropped on Last/Next week lands: the same weekday as its day (or today's, with no
+ * day), one week before or after the week on screen, and never earlier than today.
+ */
+export function weekOver(from: string | null, weekStartKey: string, dir: -1 | 1, today: string): string {
+  const weekday = ((diffDays(from ?? today, weekStartKey) % 7) + 7) % 7;
+  const day = addDays(weekStartKey, weekday + 7 * dir);
+  return day < today ? today : day;
 }
 
 /** Monday-first weekday index, 0 = Monday. */
@@ -226,10 +259,10 @@ export function formatTime(time: string): string {
 }
 
 /**
- * What's next among a day's open plans at `now` (HH:mm): the next timed plan still ahead,
+ * What's next among a day's open plans or tasks at `now` (HH:mm): the next timed plan still ahead,
  * else an anytime one, else the earliest one whose time has passed (shown as "from earlier").
  */
-export function nextUp(open: PlanItem[], now: string): { item: PlanItem; earlier: boolean } | null {
+export function nextUp<T extends { time: string | null }>(open: T[], now: string): { item: T; earlier: boolean } | null {
   const ahead = open.find((i) => i.time !== null && i.time >= now);
   if (ahead) return { item: ahead, earlier: false };
   const anytime = open.find((i) => i.time === null);

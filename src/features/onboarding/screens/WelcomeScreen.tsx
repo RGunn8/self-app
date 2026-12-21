@@ -32,7 +32,7 @@ export default function Welcome() {
         </Text>
         <Text className="font-heading text-display-xl text-ink">Track who you’re becoming.</Text>
         <Text className="font-body text-body-lg text-muted">
-          Define the people you want to be, choose what each one means to you, and see how your life lines up with them over time.
+          See what you actually do, how that lines up with who you want to become, and the systems that close the gap.
         </Text>
         <Input value={name} onChangeText={setName} placeholder="Your first name (optional)" returnKeyType="done" accessibilityLabel="Your first name" />
       </View>

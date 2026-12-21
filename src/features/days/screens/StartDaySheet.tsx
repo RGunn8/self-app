@@ -6,21 +6,21 @@ import { Text, View } from 'react-native';
 import { ProTeaser } from '@/features/billing/components/ProTeaser';
 import { usePro } from '@/features/billing/views';
 import { GoalList } from '@/features/days/components/GoalList';
-import { defaultTarget, MAX_GOALS, smallWin, trackersLocked, weekOutlook } from '@/features/days/domain';
+import { defaultTarget, LOW_STEPS, MAX_GOALS, slowStretch, smallWin, trackersLocked } from '@/features/days/domain';
 import { daysRepo } from '@/features/days/repo';
-import { useDayRecord, useRecord, useResolvedDays } from '@/features/days/views';
+import { useDayRecord, useResolvedDays } from '@/features/days/views';
 import type { Metric } from '@/features/metrics/model';
 import { dayPlan, formatTime } from '@/features/planning/domain';
 import { usePlanData } from '@/features/planning/views';
 import { toast } from '@/shared/components/toast';
 import { Button, Card, Chip, Field, ICON_STROKE, Input, KeyboardBar, Row, Screen, Stepper } from '@/shared/components/ui';
-import { addDays, clockTime, fmt, today, weekStart } from '@/shared/lib/dates';
+import { addDays, clockTime, fmt, today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
-/** Morning: decide what would make the day a win, by trackers that decide it or in your own words. */
+/** Morning: decide what would be a step forward, in your own words, with trackers as targets, or both. */
 export default function StartDaySheet() {
-  // easy: opened from "Finish strong", so the small win starts selected.
+  // easy: opened from "A small step counts", so the small target starts selected.
   const { day, easy } = useLocalSearchParams<{ day: string; easy?: string }>();
   const p = useTheme();
   const record = useDayRecord(day);
@@ -48,15 +48,14 @@ export default function StartDaySheet() {
 
   const lockTime = useData((s) => s.settings.planLockTime ?? null);
   const locked = trackersLocked(day, today(), clockTime(), lockTime);
-  // Win trackers are Self Pro; without it, trackers already set stay but can't change.
+  // Targets are Self Pro; without it, trackers already set stay but can't change.
   const pro = usePro();
   const fixed = locked || !pro;
   const days = useResolvedDays();
-  const { week } = useRecord(weekStart(day), 1);
   const small = useMemo(() => smallWin(trackers, days, day), [trackers, days, day]);
-  // After a lost day or in a tough week, offer an easy target to rebuild momentum.
+  // After a slow day or a slow stretch, offer an easy target to rebuild momentum.
   const yesterday = days.find((d) => d.day === addDays(day, -1));
-  const offerSmall = !!small && (easy === '1' || yesterday?.result === 'lost' || weekOutlook(week, day).tough);
+  const offerSmall = !!small && (easy === '1' || (yesterday?.steps != null && yesterday.steps <= LOW_STEPS) || slowStretch(days, addDays(day, -1)));
 
   const [intention, setIntention] = useState(record?.intention ?? '');
   const [focus, setFocus] = useState<string | null>(record?.focusIdentityId ?? null);
@@ -80,7 +79,7 @@ export default function StartDaySheet() {
     });
     // Locked (or Pro-only) trackers are left exactly as they were.
     daysRepo.start(day, intention, focus, fixed ? undefined : parsed);
-    if (!record?.intention && !record?.goals.length) toast(isToday ? 'Go win the day' : 'Intention set');
+    if (!record?.intention && !record?.goals.length) toast(isToday ? 'One step at a time' : 'Intention set');
     router.back();
   };
 
@@ -89,39 +88,39 @@ export default function StartDaySheet() {
       <Screen modal contentContainerClassName="pt-6">
         <View className="gap-2">
           <Text className="font-body text-body-sm text-muted">{isToday ? `Today, ${fmt.short(day)}` : fmt.dowShort(day)}</Text>
-          <Text className="font-heading text-display-sm text-ink">What would make {isToday ? 'today' : 'this day'} a win?</Text>
+          <Text className="font-heading text-display-sm text-ink">What would be a step forward {isToday ? 'today' : 'this day'}?</Text>
           <Text className="font-body text-body-md text-muted">
-            Pick up to {MAX_GOALS} trackers and the day is won the moment you hit them. Or say it in your own words and make the call tonight.
+            Say it in your own words, or pick up to {MAX_GOALS} trackers as targets. Tonight you rate how far you got; hitting your targets gives it a head start.
           </Text>
         </View>
 
         {fixed && record?.goals.length ? (
-          <Field label="Win it with your trackers">
+          <Field label="Targets from your trackers">
             <GoalList goals={record.goals} />
             <Row className="gap-1.5">
               <Lock size={13} color={p.textMuted} strokeWidth={ICON_STROKE} />
               <Text className="font-body text-caption text-muted">
                 {locked
                   ? `Locked at ${lockTime ? formatTime(lockTime) : 'the start of the day'} so the target can’t move. Your note can still change.`
-                  : 'Changing win trackers is part of Self Pro. Your note can still change.'}
+                  : 'Changing targets is part of Self Pro. Your note can still change.'}
               </Text>
             </Row>
           </Field>
         ) : !pro && trackers.length ? (
-          <ProTeaser feature="trackers" title="Win it with your trackers" body="Pick what would make today a win, and the day is won the moment you hit it." />
+          <ProTeaser feature="trackers" title="Targets from your trackers" body="Pick the trackers that would make today a step forward, and watch them fill in as you log." />
         ) : locked ? (
           <Text className="font-body text-caption text-muted">
-            Trackers can be picked until {lockTime ? formatTime(lockTime) : 'the day starts'}. You can still say it in your own words and make the call tonight.
+            Targets can be picked until {lockTime ? formatTime(lockTime) : 'the day starts'}. You can still say it in your own words and rate it tonight.
           </Text>
         ) : trackers.length ? (
-          <Field label="Win it with your trackers">
+          <Field label="Targets from your trackers">
             {offerSmall && small && goals.length === 0 ? (
               <Card className="gap-2" tint={p.chip}>
                 <Text className="font-body-semibold text-body-sm text-ink">Start small</Text>
                 <Text className="font-body text-caption text-muted">
-                  A day you can win rebuilds momentum. {small.metric.name}, {small.target} {small.metric.unit}.
+                  An easy target rebuilds momentum. {small.metric.name}, {small.target} {small.metric.unit}.
                 </Text>
-                <Button kind="secondary" label={`Win it with ${small.metric.name}`} onPress={() => setGoals([{ metricId: small.metric.id, target: String(small.target) }])} />
+                <Button kind="secondary" label={`Aim for ${small.metric.name}`} onPress={() => setGoals([{ metricId: small.metric.id, target: String(small.target) }])} />
               </Card>
             ) : null}
             <Row className="flex-wrap">

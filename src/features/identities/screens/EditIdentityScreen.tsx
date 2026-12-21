@@ -85,7 +85,7 @@ export default function EditIdentity() {
           <Overline>Manage</Overline>
           <ListRow
             title={identity.archivedAt ? 'Unarchive' : 'Archive'}
-            sub={identity.archivedAt ? 'Show it on the dashboard again.' : 'Hides it from the dashboard. History is kept.'}
+            sub={identity.archivedAt ? 'Show it in Areas again.' : 'Hides it from Areas. History is kept.'}
             onPress={() => {
               identitiesRepo.archive(identity.id, !identity.archivedAt);
               router.dismissTo('/identities');

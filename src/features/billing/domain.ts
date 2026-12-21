@@ -17,6 +17,18 @@ export function isPro(e: Pick<Entitlement, 'active' | 'expiresAt'> | null, now: 
 
 export const canAddIdentity = (liveIdentities: number, pro: boolean) => pro || liveIdentities < FREE_IDENTITIES;
 
+/** Pro that wasn't bought: demo accounts ('DEMO') and PRO_FOR_ALL test deployments ('DEV'). */
+export const grantedEntitlement = (store: 'DEMO' | 'DEV'): Entitlement => ({
+  id: PRO_ENTITLEMENT,
+  active: true,
+  expiresAt: null,
+  productId: null,
+  store,
+  periodType: null,
+  lastEventAt: 0,
+  updatedAt: 0,
+});
+
 // ── RevenueCat webhook events ─────────────────────────────────────────────────────────────────
 // https://www.revenuecat.com/docs/integrations/webhooks/event-types-and-fields
 // Fields are parsed defensively: RevenueCat says any of them may be missing or null, and new

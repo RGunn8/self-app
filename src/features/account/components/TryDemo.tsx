@@ -9,11 +9,11 @@ import { useTheme } from '@/shared/theme';
 /** "Just looking?" Start a private demo with sample data, no account needed. */
 export function TryDemo() {
   const p = useTheme();
-  const { signIn } = useAuthActions();
+  const { signIn, signOut } = useAuthActions();
   const [busy, setBusy] = useState(false);
   const start = () => {
     setBusy(true);
-    startDemo(signIn)
+    startDemo(signIn, signOut, () => toast('Couldn’t load the demo. Check your connection and try again.'))
       .catch(() => toast('Couldn’t start the demo. Check your connection.'))
       .finally(() => setBusy(false));
   };

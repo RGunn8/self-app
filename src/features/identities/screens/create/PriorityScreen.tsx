@@ -6,7 +6,7 @@ import { useCreateDraft } from '@/features/identities/createDraft';
 import { Button, Field, NavHeader, Screen } from '@/shared/components/ui';
 import { accentFor, useTheme } from '@/shared/theme';
 
-/** Step 2 of 3. Priority decides grouping on Home and bar thickness on Balance. */
+/** Step 2 of 3. Priority decides grouping in Areas and bar thickness in its Balance view. */
 export default function CreatePriority() {
   const p = useTheme();
   const { name, priority, marker, accent, patch } = useCreateDraft();

@@ -38,7 +38,7 @@ export function afterLog(before: Snapshot, added: Added, what: string): { moment
   return { moment, line };
 }
 
-const dayDataOf = (s: Snapshot): DayData => ({ ...logDataOf(s), ...planDataOf(s) });
+export const dayDataOf = (s: Snapshot): DayData => ({ ...logDataOf(s), ...planDataOf(s) });
 
 /** The day score for `day`, or null when the person hasn't turned it on. */
 export function useDayScore(day: string): DayScore | null {

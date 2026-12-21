@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { APP_ID, buildBackup, fromBackupTables, parseBackup, SCHEMA_VERSION, toBackupTables } from '@/shared/db/backup';
+import { APP_ID, type Backup, buildBackup, fromBackupTables, parseBackup, SCHEMA_VERSION, toBackupTables } from '@/shared/db/backup';
 
 const identity = (id: string, deleted: number | null = null) => ({ id, name: id, created_at: 1, updated_at: 1, deleted_at: deleted });
 
@@ -64,5 +64,14 @@ describe('optional columns', () => {
     expect(row).not.toHaveProperty('planLockTime');
     expect(row).not.toHaveProperty('toughWeekNudges');
     expect(row).toMatchObject({ planningEnabled: true, userName: null });
+  });
+
+  it('restores a version 12 backup, dropping the old won/lost call', () => {
+    const backup: Backup = { app: APP_ID, schema: 12, exportedAt: 1, tables: { days: [{ id: 'd', created_at: 1, updated_at: 1, deleted_at: null, day: '2026-09-01', intention: 'Run', focus_identity_id: null, started_at: 1, result: 'lost', reflection: null, reviewed_at: 1 }] } };
+    const parsed = parseBackup(JSON.stringify(backup));
+    expect(parsed.ok).toBe(true);
+    const day = fromBackupTables(backup).days![0];
+    expect(day).toMatchObject({ intention: 'Run', steps: null });
+    expect('result' in day).toBe(false);
   });
 });

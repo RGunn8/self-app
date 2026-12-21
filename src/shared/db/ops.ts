@@ -32,7 +32,10 @@ export function applyOps<T extends Tables>(tables: T, ops: Op[]): T {
   };
   for (const o of ops) {
     const list = rows(o.table);
-    if (o.op === 'insert') list.push(o.row);
+    // An insert can be applied twice (a resent batch over a snapshot that already has it); keep the first.
+    if (o.op === 'insert') {
+      if (!list.some((r) => r.id === o.row.id)) list.push(o.row);
+    }
     else if (o.op === 'patch' || o.op === 'upsert') {
       const i = list.findIndex((r) => r.id === o.id);
       if (i >= 0) list[i] = { ...list[i], ...o.set };

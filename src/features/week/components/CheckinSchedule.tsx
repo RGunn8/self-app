@@ -2,6 +2,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { ActionSheetIOS, Alert, Platform, Pressable, Text, View } from 'react-native';
 
 import { Row } from '@/shared/components/ui';
+import { cx } from '@/shared/lib/cx';
 import { fmt } from '@/shared/lib/dates';
 import { useTheme } from '@/shared/theme';
 
@@ -12,10 +13,13 @@ export function CheckinSchedule({
   day,
   time,
   onChange,
+  flat,
 }: {
   day: number;
   time: string;
   onChange: (patch: { checkinDay?: number; checkinTime?: string }) => void;
+  /** Inside a row group: sits flush, without its own corners. */
+  flat?: boolean;
 }) {
   const p = useTheme();
   const [h, m] = time.split(':').map(Number);
@@ -30,7 +34,7 @@ export function CheckinSchedule({
   };
 
   return (
-    <View className="rounded-lg bg-card px-4">
+    <View className={cx('bg-card px-4', !flat && 'rounded-lg')}>
       <Pressable onPress={pickDay} accessibilityRole="button">
         <Row className="justify-between py-4">
           <Text className="font-body-semibold text-label text-muted">

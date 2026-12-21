@@ -101,11 +101,11 @@ export function SystemsArt() {
   );
 }
 
-export function WinArt() {
+export function StepsArt() {
   const t = today();
   const ws = weekStart(t);
-  const statuses: WeekDay['status'][] = ['won', 'won', 'lost', 'won', 'won', 'open', 'future'];
-  const days: WeekDay[] = statuses.map((status, i) => ({ day: addDays(ws, i), status, record: null }));
+  const sample: (number | null)[] = [6, 8, 2, 7, 9, null, null];
+  const days: WeekDay[] = sample.map((steps, i) => ({ day: addDays(ws, i), status: steps !== null ? 'rated' : i === 5 ? 'open' : 'future', steps, record: null }));
   return (
     <View className="gap-4 rounded-card bg-card p-5">
       <View className="gap-1">
@@ -114,7 +114,7 @@ export function WinArt() {
       </View>
       <Row className="justify-between border-t border-divider pt-4">
         <Text className="font-body-semibold text-label text-muted">This week</Text>
-        <Text className="font-heading text-metric-sm text-ink">4–1</Text>
+        <Text className="font-heading text-metric-sm text-ink">32 steps</Text>
       </Row>
       <WeekStrip days={days} today={addDays(ws, 5)} size={32} />
     </View>

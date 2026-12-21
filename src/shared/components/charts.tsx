@@ -231,6 +231,91 @@ export function Bar({ ratio, color, track, thickness = 10, label }: { ratio: num
   );
 }
 
+/** A progress ring that only fills. Decorative: label the thing it sits in. */
+export function Ring({ fill, color, track, size }: { fill: number; color: string; track: string; size: number }) {
+  const stroke = Math.max(3, size * 0.14);
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const f = Math.max(0, Math.min(1, fill));
+  return (
+    <Svg width={size} height={size}>
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+      {f > 0 ? (
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={color}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={[c * f, c]}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      ) : null}
+    </Svg>
+  );
+}
+
+/**
+ * One bar split into segments, one per thing: its color, faded once it's done. Segments are equal
+ * unless they carry a weight (minutes); `slots` is the bar's full width in the same unit, so
+ * whatever isn't filled stays open.
+ */
+export function SegmentBar({ segments, slots, track, label }: { segments: { color: string; faded?: boolean; weight?: number }[]; slots: number; track: string; label?: string }) {
+  const filled = segments.reduce((sum, s) => sum + (s.weight ?? 1), 0);
+  const empty = Math.max(0, slots - filled);
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label} className="h-1.5 flex-row gap-0.5 overflow-hidden rounded-pill" style={{ backgroundColor: track }}>
+      {segments.map((s, i) => (
+        <View key={i} style={{ flex: s.weight ?? 1, backgroundColor: s.color, opacity: s.faded ? 0.35 : 1 }} />
+      ))}
+      {empty > 0 ? <View style={{ flex: empty }} /> : null}
+    </View>
+  );
+}
+
+/** A progress bar with a thin mark where an even pace would be today. No mark when `pace` is null. */
+export function PaceBar({ ratio, pace, color, track, mark, thickness = 8, label }: { ratio: number; pace: number | null; color: string; track: string; mark: string; thickness?: number; label?: string }) {
+  const now = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now }} className="justify-center" style={{ height: thickness + 6 }}>
+      <View className="overflow-hidden" style={{ height: thickness, borderRadius: thickness, backgroundColor: track }}>
+        <View className="h-full" style={{ width: `${now}%`, borderRadius: thickness, backgroundColor: color }} />
+      </View>
+      {pace !== null ? <View className="absolute w-0.5 rounded-pill" style={{ left: `${Math.max(0, Math.min(1, pace)) * 100}%`, top: 0, bottom: 0, backgroundColor: mark }} /> : null}
+    </View>
+  );
+}
+
+/** One tick per step, filled for the ones done. Past `max` steps it becomes one bar, so a long list stays readable. */
+export function Ticks({ total, done, color, track, max = 24, label }: { total: number; done: number; color: string; track: string; max?: number; label?: string }) {
+  if (total === 0 || total > max) return <Bar ratio={total ? done / total : 0} color={color} track={track} thickness={6} label={label} />;
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: total, now: done }} className="flex-row gap-[3px]">
+      {Array.from({ length: total }, (_, i) => (
+        <View key={i} className="h-1.5 flex-1 rounded-pill" style={{ backgroundColor: i < done ? color : track }} />
+      ))}
+    </View>
+  );
+}
+
+/** A count per week as bars, oldest first; the last bar (this week) is the strong one. Zero weeks keep a stub so the row reads as a row. */
+export function WeekBars({ values, color, track, height = 36, label }: { values: number[]; color: string; track: string; height?: number; label?: string }) {
+  const max = Math.max(1, ...values);
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label} className="flex-row items-end gap-1" style={{ height }}>
+      {values.map((v, i) => (
+        <View
+          key={i}
+          className="flex-1 rounded-sm"
+          style={{ height: Math.max(3, (v / max) * height), backgroundColor: i === values.length - 1 ? color : track }}
+        />
+      ))}
+    </View>
+  );
+}
+
 /** 7 × 4 grid of the last 28 days. No streak number, by design. */
 export function DotGrid({ days, color, track }: { days: { day: string; done: boolean }[]; color: string; track: string }) {
   const [w, setW] = useState(0);

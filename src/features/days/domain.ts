@@ -1,109 +1,139 @@
-// Win the day: set an intention in the morning, then either pick trackers that decide the win
-// automatically, or make the call yourself in the evening. Either way the record adds up.
-import type { DayGoal, DayRecord } from '@/features/days/model';
+// Step forward: set an intention in the morning (optionally with trackers as the day's targets),
+// then rate in the evening how far you got, 0 to 10. Steps only add up; no day counts against you.
+import { type DayGoal, type DayRecord, type IdentityStep, MAX_STEPS } from '@/features/days/model';
 import { aggregate, type EntryPoint, type MetricDef } from '@/features/metrics/domain';
 import { addDays, daysBetween } from '@/shared/lib/dates';
 
 /** From this hour, Today asks for the review instead of the intention. */
 export const EVENING_HOUR = 17;
 
-export type DayStatus = 'won' | 'lost' | 'open' | 'none' | 'future';
+export type DayStatus = 'rated' | 'open' | 'none' | 'future';
 
 export interface WeekDay {
   day: string;
-  /** won / lost: reviewed · open: intention set, not reviewed yet · none: no intention · future */
+  /** rated: steps set · open: intention set, not rated yet · none: no intention · future */
   status: DayStatus;
+  steps: number | null;
   record: DayRecord | null;
 }
 
-export interface WeekRecord {
+export interface WeekSteps {
   weekStart: string;
   days: WeekDay[];
-  won: number;
-  lost: number;
+  /** Steps forward across the week's rated days. */
+  total: number;
+  rated: number;
 }
 
 export const recordOn = (days: DayRecord[], day: string) => days.find((d) => d.day === day) ?? null;
 
-/** A day was started when it has an intention, win trackers, or both. */
+/** A day was started when it has an intention, targets, or both. */
 const started = (record: DayRecord | null) => !!record?.intention || (record as ResolvedDay | null)?.goals?.length;
 
 export function statusOf(record: DayRecord | null, day: string, asOf: string): DayStatus {
   if (day > asOf) return 'future';
-  if (record?.result) return record.result;
+  if (record && record.steps !== null) return 'rated';
   return started(record) ? 'open' : 'none';
 }
 
-/** Each day of the week and the week's won–lost record, as of `asOf`. */
-export function weekRecord(days: DayRecord[], weekStartKey: string, asOf: string): WeekRecord {
+/** Each day of the week and the steps it adds up to, as of `asOf`. */
+export function weekSteps(days: DayRecord[], weekStartKey: string, asOf: string): WeekSteps {
   const byDay = new Map(days.map((d) => [d.day, d]));
   const week = daysBetween(weekStartKey, addDays(weekStartKey, 6)).map((day) => {
     const record = byDay.get(day) ?? null;
-    return { day, record, status: statusOf(record, day, asOf) };
+    const status = statusOf(record, day, asOf);
+    return { day, record, status, steps: status === 'rated' ? record!.steps : null };
   });
-  return {
-    weekStart: weekStartKey,
-    days: week,
-    won: week.filter((d) => d.status === 'won').length,
-    lost: week.filter((d) => d.status === 'lost').length,
-  };
+  const rated = week.filter((d) => d.steps !== null);
+  return { weekStart: weekStartKey, days: week, total: rated.reduce((a, d) => a + d.steps!, 0), rated: rated.length };
 }
 
-/** The last `n` weeks' records ending with the week of `weekStartKey`, oldest first. */
-export function recentWeeks(days: DayRecord[], weekStartKey: string, asOf: string, n: number): WeekRecord[] {
-  return Array.from({ length: n }, (_, i) => weekRecord(days, addDays(weekStartKey, -7 * (n - 1 - i)), asOf));
+/** The last `n` weeks ending with the week of `weekStartKey`, oldest first. */
+export function recentWeeks(days: DayRecord[], weekStartKey: string, asOf: string, n: number): WeekSteps[] {
+  return Array.from({ length: n }, (_, i) => weekSteps(days, addDays(weekStartKey, -7 * (n - 1 - i)), asOf));
 }
+
+export interface StepTotals {
+  total: number;
+  /** Days rated, rest days (0) included. */
+  rated: number;
+  /** The most steps in one day, 0 when none. */
+  best: number;
+}
+
+/** Steps across the given days' ratings. */
+export function stepTotals(days: DayRecord[]): StepTotals {
+  let total = 0;
+  let rated = 0;
+  let best = 0;
+  for (const d of days) {
+    if (d.steps === null) continue;
+    total += d.steps;
+    rated++;
+    best = Math.max(best, d.steps);
+  }
+  return { total, rated, best };
+}
+
+/** Steps between two day keys, inclusive. */
+export const rangeSteps = (days: DayRecord[], from: string, to: string) => stepTotals(days.filter((d) => d.day >= from && d.day <= to));
+
+/** Each identity's steps between two day keys, inclusive, from the days whose rating was broken down. */
+export function stepsByIdentity(rows: IdentityStep[], from: string, to: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) if (r.day >= from && r.day <= to) out.set(r.identityId, (out.get(r.identityId) ?? 0) + r.steps);
+  return out;
+}
+
+/** A rating the server accepts: a whole number of steps from 0 to MAX_STEPS, or null (not rated) where allowed. */
+export function validSteps(n: unknown, nullable: boolean): boolean {
+  if (n === null) return nullable;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_STEPS;
+}
+
+/** "6 steps", "1 step". */
+export const formatSteps = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`;
+
+/** What a rating says, in words. Zero is a rest day, never a failure. */
+export function stepsLabel(n: number): string {
+  if (n <= 0) return 'Rest day. That’s allowed';
+  if (n <= 3) return 'A small step';
+  if (n <= 6) return 'Solid steps';
+  if (n < MAX_STEPS) return 'Big strides';
+  return 'A leap forward';
+}
+
+/** Steps a target rating starts from when every target is hit. */
+const ALL_TARGETS_STEPS = 7;
 
 /**
- * Days won in a row, counting back from `asOf`. Today not reviewed yet doesn't break it, and
- * neither does a day with no intention: only a day called lost does.
+ * Where the evening rating starts: the day ring's fill as steps, raised when the day's targets
+ * were hit (all of them: at least 7). Only a starting point; the person sets the rating.
  */
-export function winStreak(days: DayRecord[], asOf: string): number {
-  const byDay = new Map(days.filter((d) => d.result).map((d) => [d.day, d.result]));
-  const reviewed = [...byDay.keys()].sort();
-  let n = 0;
-  for (let i = reviewed.length - 1; i >= 0; i--) {
-    if (reviewed[i] > asOf) continue;
-    if (byDay.get(reviewed[i]) !== 'won') break;
-    n++;
-  }
-  return n;
+export function suggestedSteps(score: { state: string; fill: number } | null, goals: Pick<GoalProgress, 'met'>[]): number {
+  const fromRing = score?.state === 'scored' ? Math.round(score.fill * MAX_STEPS) : 0;
+  const fromTargets = goals.length ? Math.round((ALL_TARGETS_STEPS * goals.filter((g) => g.met).length) / goals.length) : 0;
+  return Math.max(0, Math.min(MAX_STEPS, Math.max(fromRing, fromTargets)));
 }
-
-/** Won and lost days between two day keys, inclusive. */
-export function rangeRecord(days: DayRecord[], from: string, to: string): { won: number; lost: number } {
-  const inRange = days.filter((d) => d.day >= from && d.day <= to);
-  return allTime(inRange);
-}
-
-export function allTime(days: DayRecord[]): { won: number; lost: number } {
-  return {
-    won: days.filter((d) => d.result === 'won').length,
-    lost: days.filter((d) => d.result === 'lost').length,
-  };
-}
-
-/** 4–1 */
-export const formatRecord = (won: number, lost: number) => `${won}–${lost}`;
 
 export type DayPhase = 'start' | 'underway' | 'review' | 'done';
 
 /** What Today should offer: set an intention, carry it, review it, or show how it went. */
 export function phaseOf(record: DayRecord | null, hour: number): DayPhase {
-  if (record?.result) return 'done';
+  if (record && record.steps !== null) return 'done';
   if (hour >= EVENING_HOUR) return 'review';
   return started(record) ? 'underway' : 'start';
 }
 
-/** Yesterday, when its intention was set but never reviewed: Today offers to close it out. */
+/** Yesterday, when its intention was set but never rated: Today offers to close it out. */
 export function unreviewedYesterday(days: DayRecord[], today: string): DayRecord | null {
   const y = recordOn(days, addDays(today, -1));
-  return started(y) && !y!.result ? y : null;
+  return started(y) && y!.steps === null ? y : null;
 }
 
-// ── Trackers as win conditions ────────────────────────────────────────────────────────────────
+// ── Trackers as the day's targets ─────────────────────────────────────────────────────────────
 
-/** How many trackers a day can be won on. Few enough to be a clear target. */
+/** How many trackers a day can have as targets. Few enough to be clear. */
 export const MAX_GOALS = 3;
 
 export interface GoalProgress {
@@ -121,26 +151,25 @@ export function goalProgress(goal: DayGoal, metric: MetricDef, points: EntryPoin
 }
 
 /**
- * The win a day's trackers decide, or null while it's still open. Won once every goal is met.
- * "At most" goals hold all day, so on the day itself they can only win alongside an "at least"
- * goal that's been reached; once the day is over, a limit that held counts as met.
+ * Whether every target is hit. "At most" targets hold all day, so on the day itself they only
+ * count alongside an "at least" target that's been reached; once the day is over, a limit that
+ * held counts as met.
  */
-export function trackedResult(progress: GoalProgress[], day: string, asOf: string): DayRecord['result'] {
-  if (progress.length === 0 || day > asOf) return null;
+export function targetsHit(progress: GoalProgress[], day: string, asOf: string): boolean {
+  if (progress.length === 0 || day > asOf) return false;
   const allMet = progress.every((p) => p.met);
-  if (day < asOf) return allMet ? 'won' : 'lost';
-  const reached = progress.some((p) => p.metric.direction === 'atLeast');
-  return allMet && reached ? 'won' : null;
+  if (day < asOf) return allMet;
+  return allMet && progress.some((p) => p.metric.direction === 'atLeast');
 }
 
-/** A day with its goals' progress and the result that counts: the person's own call, else the trackers'. */
+/** A day with its targets' progress. */
 export interface ResolvedDay extends DayRecord {
   goals: GoalProgress[];
-  /** What the trackers alone say, for showing beside an override. */
-  trackedResult: DayRecord['result'];
+  /** Every target hit (see targetsHit). */
+  allMet: boolean;
 }
 
-/** Every day with its goals resolved against what was logged. Goals on missing trackers are dropped. */
+/** Every day with its targets resolved against what was logged. Targets on missing trackers are dropped. */
 export function resolveDays(days: DayRecord[], goals: DayGoal[], metrics: MetricDef[], pointsOf: (metricId: string) => EntryPoint[], asOf: string): ResolvedDay[] {
   const metricById = new Map(metrics.map((m) => [m.id, m]));
   const goalsByDay = new Map<string, DayGoal[]>();
@@ -150,8 +179,7 @@ export function resolveDays(days: DayRecord[], goals: DayGoal[], metrics: Metric
       const metric = metricById.get(g.metricId);
       return metric ? [goalProgress(g, metric, pointsOf(metric.id))] : [];
     });
-    const tracked = trackedResult(progress, d.day, asOf);
-    return { ...d, goals: progress, trackedResult: tracked, result: d.result ?? tracked };
+    return { ...d, goals: progress, allMet: targetsHit(progress, d.day, asOf) };
   });
 }
 
@@ -164,7 +192,7 @@ export function defaultTarget(metric: Pick<MetricDef, 'period' | 'target' | 'agg
 // ── Locking the plan ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Whether a day's win trackers can no longer change: past days always, today from the lock time
+ * Whether a day's targets can no longer change: past days always, today from the lock time
  * (HH:mm, null for never), future days never. Keeps the target from moving once the day is underway.
  */
 export function trackersLocked(day: string, today: string, now: string, lockTime: string | null): boolean {
@@ -173,33 +201,20 @@ export function trackersLocked(day: string, today: string, now: string, lockTime
   return lockTime !== null && now >= lockTime;
 }
 
-// ── Tough weeks ───────────────────────────────────────────────────────────────────────────────
+// ── Slow stretches ────────────────────────────────────────────────────────────────────────────
 
-export interface WeekOutlook {
-  /** More lost than won (at least two lost), or the last two decided days both lost. */
-  tough: boolean;
-  won: number;
-  lost: number;
-  /** Today (unless already decided) and the days after it this week. */
-  daysLeft: number;
-}
+/** A rating at or under this is a slow day. Never a failure; just a cue to offer a small target. */
+export const LOW_STEPS = 2;
+const SLOW_WINDOW_DAYS = 4;
 
-export function weekOutlook(week: WeekRecord, today: string): WeekOutlook {
-  const decided = week.days.filter((d) => d.status === 'won' || d.status === 'lost');
-  const lastTwo = decided.slice(-2);
-  const daysLeft = week.days.filter((d) => d.day >= today && d.status !== 'won' && d.status !== 'lost').length;
-  const tough = (week.lost >= 2 && week.lost > week.won) || (lastTwo.length === 2 && lastTwo.every((d) => d.status === 'lost'));
-  return { tough, won: week.won, lost: week.lost, daysLeft };
-}
-
-/** The honest, hopeful math: how the week can still end. */
-export function finishStrongText({ won, lost, daysLeft }: WeekOutlook): string {
-  if (daysLeft === 0) return 'A new week starts tomorrow, and it starts at 0–0.';
-  const best = `${won + daysLeft}–${lost}`;
-  const days = daysLeft === 1 ? 'today' : `the next ${daysLeft}`;
-  return won + daysLeft > lost
-    ? `Win ${days} and you finish ${best}. Still a winning week.`
-    : `Win ${days} and you finish ${best}. Every day you win from here still counts.`;
+/** The last two rated days, both in the past few days, were slow: time for an easy, small target. */
+export function slowStretch(days: DayRecord[], asOf: string): boolean {
+  const from = addDays(asOf, -SLOW_WINDOW_DAYS);
+  const recent = days
+    .filter((d) => d.steps !== null && d.day >= from && d.day <= asOf)
+    .sort((a, b) => (a.day < b.day ? 1 : -1))
+    .slice(0, 2);
+  return recent.length === 2 && recent.every((d) => d.steps! <= LOW_STEPS);
 }
 
 // ── Small wins ────────────────────────────────────────────────────────────────────────────────
@@ -207,7 +222,7 @@ export function finishStrongText({ won, lost, daysLeft }: WeekOutlook): string {
 const RECENT_DAYS = 14;
 
 /**
- * An easy target to rebuild momentum after a loss: the tracker you've hit most often lately (or
+ * An easy target to rebuild momentum after a slow stretch: the tracker you've hit most often lately (or
  * your most important one), at half its usual target. Only "at least" trackers; a smaller limit
  * would be harder, not easier.
  */

@@ -1,31 +1,42 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Ellipsis } from 'lucide-react-native';
+import { Check, Ellipsis } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
 import { restartedLabel, resumeIdentity } from '@/features/identities/actions';
-import { alignmentLabel } from '@/features/identities/components/IdentityCard';
-import { formatDelta, WEIGHT_LABEL, WEIGHT_VALUES } from '@/features/identities/domain';
+import { pausedLabel, weekComparison } from '@/features/identities/components/IdentityCard';
 import { PRIORITIES, useIdentityView } from '@/features/identities/views';
+import { formatTime, planItem, type PlanItem } from '@/features/planning/domain';
+import { usePlanData } from '@/features/planning/views';
+import { GoalCard } from '@/features/goals/components/GoalCard';
+import { newGoal } from '@/features/goals/components/GoalsList';
+import { inOrder as goalsInOrder } from '@/features/goals/domain';
+import { useGoals } from '@/features/goals/store';
+import { useJournal } from '@/features/journal/store';
+import { ProjectCard } from '@/features/projects/components/ProjectCard';
+import { newProject } from '@/features/projects/components/ProjectsList';
+import { inOrder } from '@/features/projects/domain';
+import { useProjects } from '@/features/projects/store';
+import { useTasks } from '@/features/tasks/store';
 import { MetricCard } from '@/features/metrics/components/MetricCard';
 import { formatAmount, formatValue, periodLabel, periodValue, windowEnding, yearlyAverages } from '@/features/metrics/domain';
-import type { Weight } from '@/features/metrics/model';
-import { metricsRepo } from '@/features/metrics/repo';
 import { SystemCard } from '@/features/systems/components/SystemCard';
 import { useSystemViews } from '@/features/systems/views';
 import { MetricTrend } from '@/features/metrics/components/MetricTrend';
-import { UnlockPath } from '@/features/progress/components/UnlockPath';
-import { unlockPath, votesFor } from '@/features/progress/domain';
+import { IDENTITY_STEPS, UnlockPath } from '@/features/progress/components/UnlockPath';
+import { unlockPath, votesFor, votesList, weeklyVotes } from '@/features/progress/domain';
 import { logDataOf } from '@/features/progress/views';
-import { Bar } from '@/shared/components/charts';
-import { Avatar, Button, Card, Chip, EmptyState, ICON_STROKE, NavHeader, Overline, Row, Screen, SectionTitle } from '@/shared/components/ui';
-import { cx } from '@/shared/lib/cx';
-import { fmt, today } from '@/shared/lib/dates';
+import { WeekBars } from '@/shared/components/charts';
+import { Avatar, Button, Card, Chip, EmptyState, HeaderAction, ICON_STROKE, NavHeader, Overline, Row, Screen, SectionTitle } from '@/shared/components/ui';
+import { dayKey, fmt, today } from '@/shared/lib/dates';
 import { pointsOf, useData } from '@/shared/store/data';
-import { accentFor, space, useTheme } from '@/shared/theme';
+import { accentFor, useTheme } from '@/shared/theme';
 
+
+const RECENT_VOTES = 4;
+const OPEN_PLANS = 5;
+const JOURNAL_NOTES = 3;
 
 export default function IdentityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,7 +46,15 @@ export default function IdentityScreen() {
   const logData = useData(useShallow(logDataOf));
   const pointsByMetric = useData((s) => s.pointsByMetric);
   const systems = useSystemViews(id);
-  const [open, setOpen] = useState(true);
+  const planData = usePlanData();
+  const allTasks = useTasks();
+  const allProjects = useProjects();
+  const projects = inOrder(allProjects.filter((x) => x.identityId === id && x.doneAt === null));
+  const allGoals = useGoals();
+  const goals = goalsInOrder(allGoals.filter((g) => g.identityId === id && g.doneAt === null));
+  const journal = useJournal((x) => x.entries);
+  const notes = journal.filter((n) => n.identityIds.includes(id)).slice(0, JOURNAL_NOTES);
+  const planning = useData((x) => x.settings.planningEnabled);
   const [chartMetricId, setChartMetricId] = useState<string | null>(null);
 
   const chartMetric = view?.links.find((l) => l.metric.id === chartMetricId)?.metric ?? view?.links[0]?.metric;
@@ -50,20 +69,24 @@ export default function IdentityScreen() {
     );
   }
 
-  const { identity, alignment: a, links } = view;
+  const { identity, links } = view;
   const acc = accentFor(p, identity.accent);
   const priority = PRIORITIES.find((x) => x.key === identity.priority)!;
   const t = today();
   const journey = links[0] ? yearlyAverages(links[0].metric, points, t) : [];
+  const allVotes = votesList(identity.id, logData, identity.restartedAt);
   const votes = votesFor(identity.id, logData, identity.restartedAt);
+  const weeks = weeklyVotes(allVotes, t);
+  const recent = [...allVotes].sort((x, y) => (x.day < y.day ? 1 : x.day > y.day ? -1 : 0)).slice(0, RECENT_VOTES);
+  const openPlans = planData.plans
+    .filter((x) => x.day >= t)
+    .map((x) => planItem(x, planData))
+    .filter((x): x is PlanItem => x !== null && x.status === 'planned' && x.identityIds.includes(identity.id))
+    .sort((x, y) => (x.plan.day < y.plan.day ? -1 : x.plan.day > y.plan.day ? 1 : 0))
+    .slice(0, OPEN_PLANS);
   const steps = unlockPath({ links, since: identity.restartedAt }, points, t);
   // The path stays until insights unlock; after that the identity speaks for itself.
   const path = steps.find((x) => x.key === 'insights')!.state === 'done' ? null : steps;
-
-  const cycleWeight = (metricId: string, w: Weight) => {
-    const next = WEIGHT_VALUES[(WEIGHT_VALUES.indexOf(w) + 1) % WEIGHT_VALUES.length];
-    metricsRepo.setWeight(identity.id, metricId, next);
-  };
 
   return (
     <Screen
@@ -108,99 +131,69 @@ export default function IdentityScreen() {
         ) : null}
       </View>
 
+      {/* Votes */}
+      <Card className="gap-3">
+        <Overline>Votes for who you’re becoming</Overline>
+        <Row className="items-end justify-between gap-4">
+          <View className="flex-1 gap-0.5">
+            <Row className="items-baseline gap-1.5">
+              <Text className="font-body-bold text-metric-xl text-ink">{weeks[weeks.length - 1]}</Text>
+              <Text className="font-body-semibold text-label text-muted">{weeks[weeks.length - 1] === 1 ? 'win this week' : 'wins this week'}</Text>
+            </Row>
+            <Text className="font-body-semibold text-label" style={{ color: weeks[weeks.length - 1] > weeks[weeks.length - 2] ? p.positive : p.textMuted }}>
+              {weekComparison(weeks[weeks.length - 1], weeks[weeks.length - 2])}
+            </Text>
+          </View>
+        </Row>
+        <View className="gap-1">
+          <WeekBars values={weeks} color={acc.base} track={acc.tint} height={56} label={`Wins per week, last ${weeks.length} weeks`} />
+          <Row className="justify-between">
+            <Text className="font-body text-caption text-muted">{weeks.length} weeks ago</Text>
+            <Text className="font-body text-caption text-muted">This week</Text>
+          </Row>
+        </View>
+        <View className="gap-2 border-t border-divider pt-3">
+          <Text className="font-body-semibold text-label text-muted">Recent votes</Text>
+          {recent.length ? (
+            recent.map((r, i) => (
+              <Row key={i} className="gap-2.5">
+                <View className="h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: acc.base }}>
+                  <Check size={12} color={p.onAccent} strokeWidth={3} />
+                </View>
+                <Text numberOfLines={1} className="flex-1 font-body-semibold text-body-sm text-ink">
+                  {r.label}
+                </Text>
+                <Text className="font-body text-caption text-muted">{r.day === t ? 'Today' : fmt.short(r.day)}</Text>
+              </Row>
+            ))
+          ) : (
+            <Text className="font-body text-body-sm text-muted">No votes yet. Your first win is one.</Text>
+          )}
+        </View>
+        <Text className="font-body text-caption text-muted">Every win for {identity.name} counts as a vote.</Text>
+      </Card>
+
       {view.pause ? (
         <Card tint={acc.tint}>
           <Text style={{ color: acc.deep }} className="font-heading text-heading-card">
-            {alignmentLabel(a, view.pause.endDate)}
+            {pausedLabel(view.pause)}
           </Text>
           <Text style={{ color: acc.deep }} className="font-body text-body-sm">
-            Not scored while paused. Paused days are left out of trends.
+            Paused days don’t count against you, and they’re left out of trends.
             {view.pause.reason ? ` Paused for ${view.pause.reason.toLowerCase()}.` : ''}
           </Text>
           <Button kind="secondary" label="Resume" onPress={() => resumeIdentity(identity, view.pause!)} />
         </Card>
       ) : null}
 
-      {/* Alignment */}
-      {a.status === 'scored' ? (
-        <Animated.View layout={LinearTransition}>
-          <Card>
-            <Text className="font-body-bold text-overline uppercase text-muted">
-              Last 28 days
-            </Text>
-            <Row className="justify-between items-end">
-              <View>
-                <Text className="font-body-bold text-metric-xl text-ink">{a.score}%</Text>
-                <Text className="font-body-semibold text-label text-muted">
-                  aligned
-                </Text>
-              </View>
-              <Text style={{ color: view.delta !== null && view.delta > 0 ? p.positive : p.textMuted }} className="font-body-semibold text-label">
-                {formatDelta(view.delta)} vs previous 4 weeks
-              </Text>
-            </Row>
-            <Bar ratio={a.score / 100} color={acc.base} track={acc.tint} thickness={12} label={`${a.score}% aligned`} />
-            <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" hitSlop={8}>
-              <Text className="font-body-semibold text-label text-accent-text">
-                {open ? 'Hide breakdown' : 'Show breakdown'}
-              </Text>
-            </Pressable>
-            {open ? (
-              <Animated.View entering={FadeIn} style={{ gap: space.sm }}>
-                <Row>
-                  <Text className="font-body text-caption text-muted flex-1">
-                    Metric
-                  </Text>
-                  <Text className="font-body text-caption text-muted w-16 text-right">
-                    Progress
-                  </Text>
-                  <Text className="font-body text-caption text-muted w-9 text-right">
-                    Pts
-                  </Text>
-                  <Text className="font-body text-caption text-muted w-[76px] text-right">
-                    Weight
-                  </Text>
-                </Row>
-                {a.breakdown.map((r) => (
-                  <Row key={r.metricId}>
-                    <Text numberOfLines={1} className="font-body-semibold text-label text-ink flex-1">
-                      {r.name}
-                    </Text>
-                    <Text className="font-body-semibold text-label text-ink w-16 text-right">
-                      {r.score}%
-                    </Text>
-                    <Text className="text-label text-ink w-9 text-right font-body-bold">
-                      {r.pts}
-                    </Text>
-                    <View className="w-[76px] items-end">
-                      <Pressable
-                        onPress={() => cycleWeight(r.metricId, r.weight)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Weight ${WEIGHT_LABEL[r.weight]}. Tap to change`}
-                        // High: solid fill · Normal: outlined · Low: soft and muted. Theme colors, so each reads in light and dark.
-                        className={cx(
-                          'rounded-pill px-2.5 py-1',
-                          r.weight === 4 ? 'bg-selected' : r.weight === 2 ? 'border-[1.5px] border-ink' : 'bg-chip',
-                        )}>
-                        <Text
-                          className={cx('text-caption font-body-bold', r.weight === 4 ? 'text-on-selected' : r.weight === 2 ? 'text-ink' : 'text-muted')}>
-                          {WEIGHT_LABEL[r.weight]}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </Row>
-                ))}
-                <Text className="font-body text-caption text-muted">
-                  Weighted average of each metric’s progress toward its goal, last 28 days. Progress caps at 100%. Daily metrics count
-                  logged days only; skipped days are left out. Points add up to the score.
-                </Text>
-              </Animated.View>
-            ) : null}
-          </Card>
-        </Animated.View>
-      ) : null}
-
-      {path && !view.pause ? <UnlockPath name={identity.name} steps={path} accent={acc} /> : null}
+      {/* Systems */}
+      <View className="gap-3">
+        <SectionTitle title="Systems" caption={`Routines that help you live as ${identity.name}. Each one you finish is a win.`} />
+        {systems.map((s) => (
+          <SystemCard key={s.system.id} view={s} accent={acc} identityId={identity.id} />
+        ))}
+        <Button kind="dashed" label="+ Add a system" onPress={() => router.push({ pathname: '/system-form', params: { identityId: identity.id } })} />
+      </View>
 
       {/* Stats */}
       {links.length ? (
@@ -266,14 +259,70 @@ export default function IdentityScreen() {
         <Button kind="dashed" label="+ Add something to track" onPress={() => router.push({ pathname: '/add-tracker', params: { identityId: identity.id } })} />
       </View>
 
-      {/* Systems */}
+      {/* Current focus */}
       <View className="gap-3">
-        <SectionTitle title="Systems" caption={`Routines that help you live as ${identity.name}. They log to your metrics but don’t score on their own.`} />
-        {systems.map((s) => (
-          <SystemCard key={s.system.id} view={s} accent={acc} identityId={identity.id} />
+        <SectionTitle title="Current focus" caption="Goals and projects with a finish line. Tasks move them along." />
+        {goals.map((g) => (
+          <GoalCard key={g.id} goal={g} tasks={allTasks} />
         ))}
-        <Button kind="dashed" label="+ Add a system" onPress={() => router.push({ pathname: '/system-form', params: { identityId: identity.id } })} />
+        {projects.map((x) => (
+          <ProjectCard key={x.id} project={x} tasks={allTasks} compact />
+        ))}
+        {goals.length + projects.length === 0 ? <Text className="font-body text-body-sm text-muted">Nothing with a date. That’s fine; systems carry this one.</Text> : null}
+        <Row>
+          <View className="flex-1">
+            <Button kind="dashed" label="+ New goal" onPress={() => newGoal(identity.id)} />
+          </View>
+          <View className="flex-1">
+            <Button kind="dashed" label="+ New project" onPress={() => newProject(identity.id)} />
+          </View>
+        </Row>
       </View>
+
+      {/* Open plans */}
+      {planning && openPlans.length ? (
+        <View className="gap-3">
+          <SectionTitle title="Open plans" caption={`What’s planned for ${identity.name}, today and ahead.`} />
+          {openPlans.map((i) => (
+            <Pressable
+              key={i.plan.id}
+              onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: i.plan.id } })}
+              accessibilityRole="button"
+              accessibilityHint="Change time or day"
+              className="flex-row items-center gap-3 rounded-md bg-card px-4 py-3 active:bg-chip">
+              <View className="h-2 w-2 rounded-full" style={{ backgroundColor: acc.base }} />
+              <Text numberOfLines={1} className="flex-1 font-body-bold text-[15px] text-ink">
+                {i.title}
+              </Text>
+              <View className="rounded-pill bg-chip px-2 py-[3px]">
+                <Text className="font-body-semibold text-caption text-muted">
+                  {i.plan.day === t ? 'Today' : fmt.dowShort(i.plan.day)}
+                  {i.time ? ` · ${formatTime(i.time)}` : ''}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {/* From your journal */}
+      {notes.length ? (
+        <View className="gap-3">
+          <SectionTitle title="From your journal" caption={`Notes you tagged ${identity.name}.`} right={<HeaderAction label="Journal" onPress={() => router.navigate('/journal')} />} />
+          {notes.map((n) => (
+            <View key={n.id} className="gap-1 rounded-md bg-card px-4 py-3">
+              <Text className="font-body-semibold text-caption text-muted">
+                {fmt.dowShort(dayKey(n.loggedAt))} · {fmt.time(n.loggedAt)}
+              </Text>
+              <Text numberOfLines={4} className="font-body text-body-sm text-ink">
+                {n.body}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {path && !view.pause ? <UnlockPath title={`Getting to know you as ${identity.name}`} steps={path} copy={IDENTITY_STEPS} accent={acc} /> : null}
 
       {/* Journey teaser */}
       {journey.length >= 1 && links[0] ? (

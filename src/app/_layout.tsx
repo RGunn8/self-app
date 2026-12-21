@@ -3,8 +3,9 @@ import '@/shared/lib/nativewind';
 
 import { Caprasimo_400Regular } from '@expo-google-fonts/caprasimo';
 import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold, useFonts } from '@expo-google-fonts/figtree';
-import { ConvexAuthProvider } from '@convex-dev/auth/react';
-import { useConvexAuth } from 'convex/react';
+// Convex Auth's useConvexAuth reports the session stored on this phone, so a signed-in person gets
+// their cached data without a connection. convex/react's version waits for the server to confirm.
+import { ConvexAuthProvider, useAuthToken, useConvexAuth } from '@convex-dev/auth/react';
 import * as Notifications from 'expo-notifications';
 import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -26,8 +27,10 @@ import { MomentCard } from '@/features/progress/components/MomentCard';
 import { settingsRepo } from '@/features/settings/repo';
 import { ErrorScreen } from '@/features/settings/screens/ErrorScreen';
 import { scheduleWeeklyCheckin } from '@/features/week/notifications';
+import { startWidgetSync } from '@/features/widgets/sync';
 import { toast, Toast } from '@/shared/components/toast';
 import { convex, setWriteErrorHandler } from '@/shared/db/client';
+import { userIdOfToken } from '@/shared/db/offline';
 import { seedDemo } from '@/shared/db/seed';
 import { startDataSync, useData } from '@/shared/store/data';
 import { radius, useTheme } from '@/shared/theme';
@@ -68,13 +71,15 @@ export default function RootLayout() {
 function App() {
   const [fontsLoaded] = useFonts({ Caprasimo_400Regular, Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold });
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
+  // Whose cached data to use; stable across the hourly token refresh.
+  const owner = userIdOfToken(useAuthToken());
   const [attempt, setAttempt] = useState(0);
   const p = useTheme();
   const ready = useData((s) => s.ready);
   const syncError = useData((s) => s.error);
   const dbError = isAuthenticated && !ready ? syncError : null;
   const appearance = useData((s) => s.settings.appearance);
-  const demoSeeding = useDemo((s) => s.status === 'seeding');
+  const demoSeeding = useDemo((s) => s.status === 'starting');
   const insets = useSafeAreaInsets();
 
   // Drives the dark: variant and the CSS variables in global.css.
@@ -83,8 +88,8 @@ function App() {
   // Only a signed-in person has data. Signing out stops the sync and clears it from memory.
   useEffect(() => {
     if (!isAuthenticated) return;
-    return startDataSync();
-  }, [isAuthenticated, attempt]);
+    return startDataSync(owner);
+  }, [isAuthenticated, owner, attempt]);
 
   // Their reminders shouldn't fire for whoever signs in next.
   const wasSignedIn = useRef(false);
@@ -99,15 +104,17 @@ function App() {
     if (settled || dbError) SplashScreen.hideAsync();
   }, [settled, dbError]);
 
-  // Reminders are scheduled from the snapshot, so they wait for the first result.
+  // Reminders and the widget are built from the snapshot, so they wait for the first result.
   useEffect(() => {
     if (!ready) return;
     const stopReminders = startPlanReminderSync();
     const stopNudges = startToughWeekSync();
+    const stopWidget = startWidgetSync();
     scheduleWeeklyCheckin().catch(() => {});
     return () => {
       stopReminders();
       stopNudges();
+      stopWidget();
     };
   }, [ready]);
 
@@ -183,17 +190,28 @@ function App() {
                 <Stack.Screen name="identity/[id]/edit" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="identity/[id]/pause" options={{ ...sheet, sheetAllowedDetents: [0.75] }} />
                 <Stack.Screen name="identity/[id]/actions" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
-                <Stack.Screen name="plan/[day]" options={{ ...sheet, sheetAllowedDetents: [0.75, 0.95] }} />
+                <Stack.Screen name="plan/index" />
+                <Stack.Screen name="journal" />
+                <Stack.Screen name="plan/[day]" options={{ presentation: 'fullScreenModal' }} />
+                <Stack.Screen name="plan/voice/[day]" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="plan/edit/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
+                <Stack.Screen name="goal-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
+                <Stack.Screen name="goal/[id]" />
+                <Stack.Screen name="project-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
+                <Stack.Screen name="project/[id]" />
+                <Stack.Screen name="task/[id]" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
+                <Stack.Screen name="tracker-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
+                <Stack.Screen name="plan/guide" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/week/[weekStart]" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="metric-form" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="system-form" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="week/[weekStart]" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="wins/[weekStart]" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="steps/[weekStart]" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="day/[day]/index" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="day/[day]/start" options={{ ...sheet, sheetAllowedDetents: [0.75, 0.95] }} />
                 <Stack.Screen name="day/[day]/review" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
+                <Stack.Screen name="add" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="log" options={{ ...sheet, sheetAllowedDetents: [0.62, 0.92] }} />
                 <Stack.Screen name="add-tracker" options={{ ...sheet, sheetAllowedDetents: [0.62, 0.92] }} />
                 <Stack.Screen name="entry/[id]" options={{ ...sheet, sheetAllowedDetents: [0.7] }} />

@@ -18,14 +18,14 @@ const PRIVACY_URL = 'https://example.com/privacy';
 const HEADLINES: Record<ProFeature, { title: string; body: string }> = {
   onboarding: { title: 'Go all in on who you’re becoming', body: 'Self is free to use. Pro adds everything below.' },
   identities: { title: 'Room for everyone you’re becoming', body: 'Free accounts have up to 3 identities. Pro has no limit.' },
-  trackers: { title: 'Let your trackers call the win', body: 'Pick what would make today a win, and the day is won the moment you hit it.' },
+  trackers: { title: 'Targets from your trackers', body: 'Pick the trackers that would make today a step forward, and watch them fill in as you log.' },
   suggestions: { title: 'Know what to track, right away', body: 'Get suggested trackers for every identity you create.' },
   insights: { title: 'See what really helps', body: 'The patterns behind your best weeks, and the milestones along the way.' },
 };
 
 const FEATURES = [
   { title: 'Unlimited identities', sub: 'Free includes 3' },
-  { title: 'Win with trackers', sub: 'Days won automatically when you hit them' },
+  { title: 'Targets from trackers', sub: 'Hit them and your evening rating gets a head start' },
   { title: 'Suggested trackers', sub: 'For every identity you create' },
   { title: 'What helps & milestones', sub: 'The patterns behind your best weeks' },
 ];

@@ -5,7 +5,9 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 
-import { canAddIdentity, FREE_IDENTITIES } from '../src/features/billing/domain';
+import { canAddIdentity, FREE_IDENTITIES, grantedEntitlement } from '../src/features/billing/domain';
+import { validSteps } from '../src/features/days/domain';
+import { MAX_STEPS } from '../src/features/days/model';
 import { matches, type Op, type Row, type Tables } from '../src/shared/db/ops';
 import { isTableName, SERVER_TABLES, softDeleted, TABLE_NAMES, type TableName } from '../src/shared/db/schema';
 import { proFor } from './billing';
@@ -96,7 +98,7 @@ export const snapshot = query({
     // Demo accounts and PRO_FOR_ALL count as Pro on the server, so the app sees them as Pro too.
     const { why } = await proFor(ctx, userId);
     if (why === 'demo' || why === 'all') {
-      out.entitlements = [{ id: 'pro', active: true, expiresAt: null, productId: null, store: why === 'demo' ? 'DEMO' : 'DEV', periodType: null, lastEventAt: 0, updatedAt: 0 }];
+      out.entitlements = [grantedEntitlement(why === 'demo' ? 'DEMO' : 'DEV')];
     }
     return out;
   },
@@ -113,6 +115,12 @@ export const dump = query({
   },
 });
 
+/** A day's steps forward are a whole number from 0 to MAX_STEPS (null: not rated yet). */
+function checkSteps(t: TableName, row: Record<string, unknown>) {
+  if ((t !== 'days' && t !== 'identity_steps') || !('steps' in row)) return;
+  if (!validSteps(row.steps, t === 'days')) throw new ConvexError(`Steps are a whole number from 0 to ${MAX_STEPS}.`);
+}
+
 /** Apply a batch of ops, all or nothing. */
 export const apply = mutation({
   args: { ops: v.array(op) },
@@ -125,12 +133,16 @@ export const apply = mutation({
     let identities: number | null = null;
     for (const o of ops as Op[]) {
       const t = checked(o.table);
+      // A batch can arrive twice (resent after the app closed before the reply), so an insert of a
+      // row that's already there is skipped. Checked first, so a replay never trips a free limit.
+      if (o.op === 'insert' && (await byId(ctx, userId, t, o.row.id as string))) continue;
       if (o.op === 'insert' && t === 'identities') {
         identities ??= (await liveRows(ctx, userId, 'identities')).length;
         if (!canAddIdentity(identities, await isProUser())) throw new ConvexError(`Free accounts can have up to ${FREE_IDENTITIES} identities.`);
         identities++;
       }
-      if (o.op === 'insert' && t === 'day_goals' && !(await isProUser())) throw new ConvexError('Winning with trackers is part of Self Pro.');
+      if (o.op === 'insert' && t === 'day_goals' && !(await isProUser())) throw new ConvexError('Targets from trackers are part of Self Pro.');
+      checkSteps(t, o.op === 'insert' ? o.row : o.op === 'upsert' ? { ...o.create, ...o.set } : o.set);
       if (o.op === 'insert') {
         await db.insert(t, { ...writable(o.row), userId });
       } else if (o.op === 'patch' || o.op === 'upsert') {
@@ -165,6 +177,9 @@ export const insertMany = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUser(ctx);
     const t = checked(args.table);
-    for (const row of args.rows) await dbOf(ctx).insert(t, { ...writable(row), userId });
+    for (const row of args.rows) {
+      checkSteps(t, row);
+      await dbOf(ctx).insert(t, { ...writable(row), userId });
+    }
   },
 });

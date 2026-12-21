@@ -65,6 +65,15 @@ export const plansRepo = {
   moveTo(id: string, day: string) {
     push([{ op: 'patch', table: 'plans', id, set: { day, status: 'planned', position: nextPosition(day), ...touched() } }]);
   },
+  /** Save a new order: each plan's position becomes its index in `ids`. Only changed rows are written. */
+  reorder(ids: string[]) {
+    const plans = useData.getState().plans;
+    const ops: Op[] = [];
+    ids.forEach((id, position) => {
+      if (plans.find((p) => p.id === id)?.position !== position) ops.push({ op: 'patch', table: 'plans', id, set: { position, ...touched() } });
+    });
+    if (ops.length) push(ops);
+  },
   setStatus(id: string, status: PlanStatus, entryId: string | null = null) {
     push([{ op: 'patch', table: 'plans', id, set: { status, entryId, ...touched() } }]);
   },

@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { setSystemMins, useSystemMins } from '@/features/planning/budgetStore';
 import type { Frequency } from '@/features/systems/model';
+import { ESTIMATES, formatMins } from '@/features/tasks/domain';
 import { systemsRepo } from '@/features/systems/repo';
 import { Button, Chip, Field, HeaderAction, ICON_STROKE, Input, KEYBOARD_OFFSET, KeyboardBar, NavHeader, Note, Row, Segmented } from '@/shared/components/ui';
 import { useData } from '@/shared/store/data';
@@ -26,6 +28,8 @@ export default function SystemForm() {
   const [name, setName] = useState(existing?.name ?? '');
   const [cue, setCue] = useState(existing?.cue ?? '');
   const [frequency, setFrequency] = useState<Frequency>(existing?.frequency ?? 'weekly');
+  const systemMins = useSystemMins();
+  const [mins, setMins] = useState<number | null>(() => systemMins(systemId));
   const [times, setTimes] = useState(existing?.timesPerWeek && existing.frequency === 'weekly' ? existing.timesPerWeek : 3);
   const [steps, setSteps] = useState<StepDraft[]>(() => {
     const current = s.steps.filter((x) => x.systemId === systemId);
@@ -67,7 +71,7 @@ export default function SystemForm() {
   };
 
   const save = () => {
-    systemsRepo.save(
+    const id = systemsRepo.save(
       {
         name,
         cue,
@@ -78,6 +82,7 @@ export default function SystemForm() {
       },
       existing?.id,
     );
+    setSystemMins(id, mins);
     router.back();
   };
 
@@ -137,6 +142,13 @@ export default function SystemForm() {
               ))}
             </Row>
           ) : null}
+        </Field>
+        <Field label="How long does it take?" help="Counted against your hours when it’s on a day. Tap again to clear it.">
+          <Row className="flex-wrap">
+            {ESTIMATES.map((m) => (
+              <Chip key={m} label={formatMins(m)} selected={mins === m} onPress={() => setMins(mins === m ? null : m)} />
+            ))}
+          </Row>
         </Field>
         <Field label="Steps">
           {steps.map((st, i) => (

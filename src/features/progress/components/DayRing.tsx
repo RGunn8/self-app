@@ -1,33 +1,9 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 
 import { BAND_LABEL, type DayScore } from '@/features/progress/dayScore';
+import { Ring } from '@/shared/components/charts';
 import { useTheme } from '@/shared/theme';
-
-function Ring({ fill, color, track, size }: { fill: number; color: string; track: string; size: number }) {
-  const stroke = Math.max(3, size * 0.14);
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <Svg width={size} height={size}>
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
-      {fill > 0 ? (
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={color}
-          strokeWidth={stroke}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={[c * fill, c]}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      ) : null}
-    </Svg>
-  );
-}
 
 const wordFor = (s: DayScore) =>
   s.state === 'rest' ? 'Rest day' : s.state === 'paused' ? 'Paused' : s.state === 'quiet' ? 'A quiet day' : BAND_LABEL[s.band!];

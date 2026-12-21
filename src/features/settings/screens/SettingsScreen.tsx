@@ -1,12 +1,13 @@
 import { File, Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Switch, Text } from 'react-native';
 
 import { AccountSection } from '@/features/account/components/AccountSection';
 import { ProSection } from '@/features/billing/components/ProSection';
 import { identitiesRepo } from '@/features/identities/repo';
-import { DAY_LIMIT_MAX, DAY_LIMIT_MIN } from '@/features/planning/domain';
+import { HOURS_MAX, HOURS_MIN } from '@/features/planning/budget';
+import { setDefaultHours, useDefaultHours } from '@/features/planning/budgetStore';
 import { TimeChoice } from '@/features/planning/components/TimeChoice';
 import { setPlanReminders } from '@/features/planning/reminders';
 import { pickAndRestore, shareBackup } from '@/features/settings/backup';
@@ -14,20 +15,11 @@ import { settingsRepo } from '@/features/settings/repo';
 import { CheckinSchedule } from '@/features/week/components/CheckinSchedule';
 import { requestCheckinPermission, scheduleWeeklyCheckin } from '@/features/week/notifications';
 import { toast } from '@/shared/components/toast';
-import { HeaderAction, ListRow, NavHeader, Overline, Row, Screen, Segmented } from '@/shared/components/ui';
+import { CountStepper, HeaderAction, ListRow, NavHeader, RowBlock, RowGroup, Screen, Segmented } from '@/shared/components/ui';
 import { clearAll, seedDemo } from '@/shared/db/seed';
 import { dayKey } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { useTheme } from '@/shared/theme';
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View className="gap-2">
-      <Overline>{title}</Overline>
-      {children}
-    </View>
-  );
-}
 
 function csvCell(v: unknown) {
   const s = v === null || v === undefined ? '' : String(v);
@@ -38,6 +30,7 @@ export default function SettingsScreen() {
   const p = useTheme();
   const s = useData();
   const st = s.settings;
+  const hours = useDefaultHours();
   const archived = s.identities.filter((i) => i.archivedAt !== null);
 
   const update = (patch: Parameters<typeof settingsRepo.update>[0]) => {
@@ -79,37 +72,10 @@ export default function SettingsScreen() {
     <Screen modal header={<NavHeader title="Settings" back={false} right={<HeaderAction label="Done" bold onPress={() => router.back()} />} />}>
       <Text className="font-heading text-display-lg text-ink">Settings</Text>
 
-      <Group title="Data sources">
-        <ListRow title="Apple Health" sub="Coming in a later version. Everything is manual for now." />
-      </Group>
-
-      <Group title="Weekly check-in">
-        <ListRow
-          title="Weekly check-in"
-          sub="One notification a week, nothing daily"
-          right={<Switch value={st.checkinEnabled} onValueChange={toggleCheckin} trackColor={{ true: p.accent }} />}
-        />
-        {st.checkinEnabled ? <CheckinSchedule day={st.checkinDay} time={st.checkinTime} onChange={update} /> : null}
-        <ListRow title="See last week" onPress={() => router.push('/week/latest')} />
-      </Group>
-
-      <Group title="Win the day">
-        <Text className="font-body-semibold text-label text-muted">Lock today’s trackers</Text>
-        <TimeChoice value={st.planLockTime ?? null} onChange={(v) => update({ planLockTime: v })} fallback="12:00" labels={['Never', 'At a time']} />
-        <Text className="font-body text-caption text-muted">
-          After this, today’s win trackers can’t change, so the target can’t move once the day is underway. Your note can. Days ahead are always open.
-        </Text>
-        <ListRow
-          title="Encourage me on tough weeks"
-          sub="An evening nudge when the week is behind, with how it can still end. Off unless you turn it on."
-          right={<Switch value={!!st.toughWeekNudges} onValueChange={(on) => { toggleNudges(on).catch(() => {}); }} trackColor={{ true: p.accent }} />}
-        />
-      </Group>
-
-      <Group title="Planning">
+      <RowGroup title="Planning">
         <ListRow
           title="Plan when you’ll act"
-          sub="A Today tab and weekly planning for your systems. Turning it off hides them; your plans are kept."
+          sub="The day’s plan on Today, and weekly planning for your systems. Turning it off hides planning; your plans are kept."
           right={
             <Switch
               value={st.planningEnabled}
@@ -120,85 +86,49 @@ export default function SettingsScreen() {
         />
         {st.planningEnabled ? (
           <ListRow
-            title="A full day"
-            sub="How many plans feel like plenty. Past it, Today suggests leaving room; it never stops you."
-            right={
-              <Row className="gap-2">
-                <Pressable
-                  onPress={() => update({ dayPlanLimit: Math.max(DAY_LIMIT_MIN, st.dayPlanLimit - 1) })}
-                  disabled={st.dayPlanLimit <= DAY_LIMIT_MIN}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Fewer plans"
-                  className="h-9 w-9 items-center justify-center rounded-full bg-chip"
-                  style={{ opacity: st.dayPlanLimit <= DAY_LIMIT_MIN ? 0.4 : 1 }}>
-                  <Text className="font-body-bold text-[18px] text-ink">−</Text>
-                </Pressable>
-                <Text accessibilityLabel={`${st.dayPlanLimit} plans`} className="w-7 text-center font-body-bold text-[17px] text-ink">
-                  {st.dayPlanLimit}
-                </Text>
-                <Pressable
-                  onPress={() => update({ dayPlanLimit: Math.min(DAY_LIMIT_MAX, st.dayPlanLimit + 1) })}
-                  disabled={st.dayPlanLimit >= DAY_LIMIT_MAX}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="More plans"
-                  className="h-9 w-9 items-center justify-center rounded-full bg-chip"
-                  style={{ opacity: st.dayPlanLimit >= DAY_LIMIT_MAX ? 0.4 : 1 }}>
-                  <Text className="font-body-bold text-[18px] text-ink">+</Text>
-                </Pressable>
-              </Row>
-            }
+            title="Hours in a day"
+            sub="How much time a day can hold for plans. You can change it for one day when you plan that day."
+            right={<CountStepper value={hours} min={HOURS_MIN} max={HOURS_MAX} onChange={setDefaultHours} noun="hours" />}
           />
         ) : null}
+        <RowBlock
+          label="Lock today’s targets"
+          help="After this, today’s targets can’t change, so they can’t move once the day is underway. Your note can. Days ahead are always open.">
+          <TimeChoice value={st.planLockTime ?? null} onChange={(v) => update({ planLockTime: v })} fallback="12:00" labels={['Never', 'At a time']} />
+        </RowBlock>
+      </RowGroup>
+
+      <RowGroup title="Weekly check-in">
+        <ListRow
+          title="Weekly check-in"
+          sub="One notification a week, nothing daily"
+          right={<Switch value={st.checkinEnabled} onValueChange={toggleCheckin} trackColor={{ true: p.accent }} />}
+        />
+        {st.checkinEnabled ? <CheckinSchedule flat day={st.checkinDay} time={st.checkinTime} onChange={update} /> : null}
+        <ListRow title="See last week" onPress={() => router.push('/week/latest')} />
+      </RowGroup>
+
+      <RowGroup title="Reminders">
         {st.planningEnabled ? (
           <ListRow
-            title="Remind me at planned times"
+            title="At planned times"
             sub="Only for plans you gave a time. Off unless you turn it on."
-            right={
-              <Switch
-                value={st.planReminders}
-                onValueChange={(on) => { setPlanReminders(on).catch(() => {}); }}
-                trackColor={{ true: p.accent }}
-              />
-            }
+            right={<Switch value={st.planReminders} onValueChange={(on) => { setPlanReminders(on).catch(() => {}); }} trackColor={{ true: p.accent }} />}
           />
         ) : null}
-      </Group>
+        <ListRow
+          title="Encourage me after slow days"
+          sub="An evening nudge after a couple of slow days, with a small step to take. Off unless you turn it on."
+          right={<Switch value={!!st.toughWeekNudges} onValueChange={(on) => { toggleNudges(on).catch(() => {}); }} trackColor={{ true: p.accent }} />}
+        />
+      </RowGroup>
 
-      <Group title="Dashboard">
+      <RowGroup title="Identities">
         <ListRow
           title="Day score"
           sub="A daily read on how you’re doing. It only fills; quiet days aren’t counted against you."
           right={<Switch value={st.dayScoreEnabled} onValueChange={(on) => update({ dayScoreEnabled: on })} trackColor={{ true: p.accent }} />}
         />
-        <Text className="font-body-semibold text-label text-muted">
-          Alignment score
-        </Text>
-        <Segmented
-          options={[
-            { key: 'badge', label: 'Badge' },
-            { key: 'bar', label: 'Bar' },
-            { key: 'hidden', label: 'Hidden' },
-          ]}
-          value={st.scoreDisplay}
-          onChange={(v) => update({ scoreDisplay: v })}
-        />
-      </Group>
-
-      <Group title="Appearance">
-        <Segmented
-          options={[
-            { key: 'system', label: 'System' },
-            { key: 'light', label: 'Light' },
-            { key: 'dark', label: 'Dark' },
-          ]}
-          value={st.appearance}
-          onChange={(v) => update({ appearance: v })}
-        />
-      </Group>
-
-      <Group title="Your data">
         {archived.length ? (
           archived.map((i) => (
             <ListRow
@@ -207,32 +137,51 @@ export default function SettingsScreen() {
               sub="Archived · tap to restore"
               onPress={() => {
                 identitiesRepo.archive(i.id, false);
-                toast(`${i.name} is back on your dashboard`);
+                toast(`${i.name} is back in Areas`);
               }}
             />
           ))
         ) : (
           <ListRow title="Archived identities" right={<Text className="font-body-semibold text-label text-ink">0</Text>} />
         )}
-        <ListRow title="Back up" sub="Save everything to one file you can keep in Files or iCloud Drive" onPress={() => shareBackup().catch(() => toast('Couldn’t create the backup'))} />
+      </RowGroup>
+
+      <RowGroup title="Notes">
+        <ListRow title="Journal" sub="Notes stay on this device. Capture still lives on Today." onPress={() => router.push('/journal')} />
+      </RowGroup>
+
+      <RowGroup title="General">
+        <RowBlock label="Appearance">
+          <Segmented
+            options={[
+              { key: 'system', label: 'System' },
+              { key: 'light', label: 'Light' },
+              { key: 'dark', label: 'Dark' },
+            ]}
+            value={st.appearance}
+            onChange={(v) => update({ appearance: v })}
+          />
+        </RowBlock>
+        <ListRow title="Apple Health" sub="Coming in a later version. Everything is manual for now." />
+        <ListRow title="Back up your data" sub="Save everything to one file you can keep in Files or iCloud Drive" onPress={() => shareBackup().catch(() => toast('Couldn’t create the backup'))} />
         <ListRow title="Restore from backup" sub="Replaces the data in your account with a backup file" onPress={() => pickAndRestore().catch(() => toast('Couldn’t open that file'))} />
         <ListRow title="Export data" sub="Every entry, identity and metric as CSV, for spreadsheets" onPress={exportCsv} />
-      </Group>
+      </RowGroup>
 
       <ProSection />
 
       <AccountSection />
 
-      <Group title="About">
+      <RowGroup title="About">
         <ListRow title="The method" sub="The ideas behind Self, in five pages" onPress={() => router.push('/about/method')} />
         <ListRow
           title="How alignment works"
           sub="Weighted average of each metric’s progress toward its goal over the last 28 days. Progress caps at 100%. Skipped and paused days are left out. Systems never count directly."
         />
-      </Group>
+      </RowGroup>
 
       {__DEV__ ? (
-        <Group title="Developer">
+        <RowGroup title="Developer">
           <ListRow
             title="Load demo data"
             sub="Replaces everything with Maya's sample identities"
@@ -252,7 +201,7 @@ export default function SettingsScreen() {
               ])
             }
           />
-        </Group>
+        </RowGroup>
       ) : null}
     </Screen>
   );

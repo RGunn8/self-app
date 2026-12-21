@@ -1,7 +1,10 @@
 /// <reference types="jest" />
 import {
   dayPlan,
+  daySlot,
   formatTime,
+  moveOne,
+  weekOver,
   nextUp,
   fromYesterday,
   type PlanData,
@@ -231,5 +234,39 @@ describe('nextUp', () => {
 describe('formatTime', () => {
   it('keeps AM/PM with the time', () => {
     expect(formatTime('17:30')).toBe('5:30\u00A0PM');
+  });
+});
+
+describe('moveOne', () => {
+  it('swaps with the neighbour in the given direction', () => {
+    expect(moveOne(['a', 'b', 'c'], 'b', -1)).toEqual(['b', 'a', 'c']);
+    expect(moveOne(['a', 'b', 'c'], 'b', 1)).toEqual(['a', 'c', 'b']);
+  });
+  it('leaves the order alone at either end or for an unknown id', () => {
+    const ids = ['a', 'b'];
+    expect(moveOne(ids, 'a', -1)).toBe(ids);
+    expect(moveOne(ids, 'b', 1)).toBe(ids);
+    expect(moveOne(ids, 'z', 1)).toBe(ids);
+  });
+});
+
+describe('weekOver', () => {
+  // Week on screen starts Mon Nov 9 2026; today is Fri Nov 13.
+  it('keeps the weekday, one week over', () => {
+    expect(weekOver('2026-11-11', '2026-11-09', 1, '2026-11-13')).toBe('2026-11-18');
+    expect(weekOver('2026-11-27', '2026-11-23', -1, '2026-11-13')).toBe('2026-11-20');
+  });
+  it('uses today’s weekday for a task with no day, and never lands before today', () => {
+    expect(weekOver(null, '2026-11-09', 1, '2026-11-13')).toBe('2026-11-20');
+    expect(weekOver('2026-11-16', '2026-11-16', -1, '2026-11-13')).toBe('2026-11-13');
+  });
+});
+
+describe('daySlot', () => {
+  it('groups timed items by morning, day and evening', () => {
+    expect(daySlot('07:30')).toBe('Morning');
+    expect(daySlot('12:00')).toBe('Day');
+    expect(daySlot('17:00')).toBe('Evening');
+    expect(daySlot(null)).toBe('Anytime');
   });
 });

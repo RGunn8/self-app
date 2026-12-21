@@ -1,9 +1,9 @@
-import { Linking, View } from 'react-native';
+import { Linking } from 'react-native';
 
 import { restore } from '@/features/billing/purchases';
 import { openPaywall, usePro } from '@/features/billing/views';
 import { toast } from '@/shared/components/toast';
-import { ListRow, Overline } from '@/shared/components/ui';
+import { ListRow, RowGroup } from '@/shared/components/ui';
 import { dayKey, fmt } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 
@@ -16,7 +16,7 @@ export function ProSection() {
 
   const status = (() => {
     if (e?.store === 'DEMO') return 'Included in the demo';
-    if (e?.store === 'DEV') return 'On for everyone on this test deployment';
+    if (e?.store === 'DEV') return 'Unlocked for everyone for now';
     if (!e?.expiresAt) return 'Active';
     const until = fmt.long(dayKey(e.expiresAt));
     return e.periodType === 'TRIAL' ? `Free trial · ends ${until}` : `Current period ends ${until}`;
@@ -28,8 +28,7 @@ export function ProSection() {
   };
 
   return (
-    <View className="gap-2">
-      <Overline>Self Pro</Overline>
+    <RowGroup title="Self Pro">
       {pro ? (
         <>
           <ListRow title="You have Self Pro" sub={status} onPress={() => openPaywall('onboarding')} />
@@ -41,6 +40,6 @@ export function ProSection() {
           <ListRow title="Restore purchases" onPress={() => { onRestore().catch(() => {}); }} />
         </>
       )}
-    </View>
+    </RowGroup>
   );
 }

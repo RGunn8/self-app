@@ -1,11 +1,11 @@
-import { useConvexAuth } from 'convex/react';
+import { useConvexAuth } from '@convex-dev/auth/react';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, type ScrollViewInstance, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TryDemo } from '@/features/account/components/TryDemo';
-import { IdentitiesArt, MeaningArt, SystemsArt, VotesArt, WinArt } from '@/features/account/components/MethodArt';
+import { IdentitiesArt, MeaningArt, StepsArt, SystemsArt, VotesArt } from '@/features/account/components/MethodArt';
 import { Button, HeaderAction, Row } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
 import { space } from '@/shared/theme';
@@ -32,9 +32,9 @@ const PAGES: { title: string; body: string; art: () => ReactNode }[] = [
     art: () => <SystemsArt />,
   },
   {
-    title: 'Win the day, then the week.',
-    body: 'Each morning, decide what would make today a win. Each evening, make the call. Your days add up to a record you can see.',
-    art: () => <WinArt />,
+    title: 'Step forward, day by day.',
+    body: 'Each morning, decide what would be a step forward. Each evening, rate how far you got, from a rest day to a leap. Your steps only ever add up.',
+    art: () => <StepsArt />,
   },
 ];
 

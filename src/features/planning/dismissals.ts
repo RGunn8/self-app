@@ -1,4 +1,4 @@
-// "Not now" on a planning prompt hides it for that day or week, on this device.
+// "Not now" on a planning prompt hides it for that day or week, and the guide once seen, on this device.
 import Storage from 'expo-sqlite/kv-store';
 import { useEffect, useState } from 'react';
 
@@ -19,4 +19,22 @@ export function useDismissal(key: string | null): [boolean, () => void] {
   };
   // Until storage answers, treat it as dismissed so nothing flashes in and out.
   return [key === null || dismissed === undefined || dismissed === key, dismiss];
+}
+
+const GUIDE_KEY = 'planning:guide-seen';
+
+/** Whether the planning guide was opened or waved off on this device, and a way to mark it. */
+export function useGuideSeen(): [boolean, () => void] {
+  const [seen, setSeen] = useState(() => {
+    try {
+      return Storage.getItemSync(GUIDE_KEY) !== null;
+    } catch {
+      return true;
+    }
+  });
+  const markSeen = () => {
+    setSeen(true);
+    Storage.setItem(GUIDE_KEY, '1').catch(() => {});
+  };
+  return [seen, markSeen];
 }

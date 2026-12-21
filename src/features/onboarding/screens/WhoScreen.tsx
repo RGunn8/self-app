@@ -38,7 +38,7 @@ export default function WhoScreen() {
         <View className="gap-3">
           <Text className="font-heading text-display-lg text-ink">Who do you want to become?</Text>
           <Text className="font-body text-body-lg text-muted">
-            In your own words. A few people you want to be, or what you want more of. We’ll suggest identities and what to track for each.
+            In your own words. A few people you want to be, or what you want more of. Start small: one to three identities is enough. We’ll suggest what to track for each.
           </Text>
         </View>
         <Input

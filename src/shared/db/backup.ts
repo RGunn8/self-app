@@ -23,15 +23,16 @@ export const DATA_TABLES = [
   'plans',
   'days',
   'day_goals',
+  'identity_steps',
 ] as const satisfies readonly TableName[];
 export const BACKUP_TABLES = [...DATA_TABLES, 'settings'] as const;
 
 /**
  * The schema version this build writes and reads. 1–9 were SQLite migrations; 10 moved to Convex
- * and added days; 11 added day_goals; 12 added the plan lock and tough-week settings. Bump it when
- * a table or column is added.
+ * and added days; 11 added day_goals; 12 added the plan lock and tough-week settings; 13 replaced a
+ * day's won/lost with steps forward and added identity_steps. Bump it when a table or column is added.
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 type Cell = string | number | null;
 export type Row = Record<string, Cell>;

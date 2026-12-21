@@ -16,14 +16,14 @@ export const settingsFields = v.object({
   planReminders: v.boolean(),
   /** Planning is optional. Off hides Today, plan prompts and reminders; plans are kept. */
   planningEnabled: v.boolean(),
-  /** How many plans make a full day. Past it, Today suggests leaving room; it never blocks. */
+  /** How many plans make a full day. Past it, Home suggests leaving room; it never blocks. */
   dayPlanLimit: v.number(),
   /** A gentle daily read on how you're doing. Optional. */
   dayScoreEnabled: v.boolean(),
   /** Unused since Today became the home tab; kept so existing rows still match the schema. */
   startTab: v.union(v.literal('identities'), v.literal('today')),
   // Added after launch, so optional: rows written before them lack the field (defaults fill in on read).
-  /** Today's win trackers lock at this time (HH:mm) so the target can't move late in the day. Null: never. */
+  /** Today's targets lock at this time (HH:mm) so they can't move late in the day. Null: never. */
   planLockTime: v.optional(nullable(v.string())),
   /** Opt-in: an encouraging evening notification when the week is going badly. */
   toughWeekNudges: v.optional(v.boolean()),

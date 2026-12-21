@@ -14,6 +14,7 @@ import type * as billing from "../billing.js";
 import type * as crons from "../crons.js";
 import type * as demo from "../demo.js";
 import type * as http from "../http.js";
+import type * as migrations from "../migrations.js";
 import type * as onboarding from "../onboarding.js";
 import type * as suggestions from "../suggestions.js";
 import type * as sync from "../sync.js";
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   demo: typeof demo;
   http: typeof http;
+  migrations: typeof migrations;
   onboarding: typeof onboarding;
   suggestions: typeof suggestions;
   sync: typeof sync;

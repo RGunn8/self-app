@@ -56,6 +56,12 @@ export function skipPlan(item: PlanItem) {
   toast(`Not today: ${item.title}`, { label: 'Undo', onPress: () => plansRepo.setStatus(item.plan.id, 'planned') });
 }
 
+/** Drop a plan from an earlier day without doing it. A decision, so it isn't counted against you. */
+export function letGo(item: PlanItem) {
+  plansRepo.setStatus(item.plan.id, 'skipped');
+  toast(`Let go: ${item.title}`, { label: 'Undo', onPress: () => plansRepo.setStatus(item.plan.id, 'planned') });
+}
+
 export function moveToTomorrow(item: PlanItem) {
   const from = item.plan.day;
   const to = addDays(today(), 1);

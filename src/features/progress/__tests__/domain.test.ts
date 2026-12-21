@@ -4,7 +4,8 @@ import type { LogData } from '@/features/logging/domain';
 import type { Entry } from '@/features/logging/model';
 import { type MetricDef, toEntryPoint } from '@/features/metrics/domain';
 import type { IdentityMetric, Metric } from '@/features/metrics/model';
-import { isNewVote, isVoteMilestone, momentFor, unlockPath, votesFor } from '@/features/progress/domain';
+import { alignmentDelta } from '@/features/identities/domain';
+import { appUnlockPath, isNewVote, isVoteMilestone, momentFor, TRENDS_DAYS, unlockPath, votesFor, votesList, weeklyVotes } from '@/features/progress/domain';
 import type { System, SystemCompletion, SystemIdentity } from '@/features/systems/model';
 import { addDays, parseDay } from '@/shared/lib/dates';
 
@@ -62,6 +63,22 @@ describe('votesFor', () => {
   });
 });
 
+describe('weeklyVotes', () => {
+  it('buckets votes by week, oldest first, ending with the week of asOf', () => {
+    // asOf is Wednesday Sep 23; its week starts Monday Sep 21.
+    const { data } = world([entry('run', '2026-09-21'), entry('run', '2026-09-23'), entry('run', '2026-09-20'), entry('run', '2026-09-08')]);
+    expect(weeklyVotes(votesList('runner', data), asOf, 4)).toEqual([0, 1, 1, 2]);
+  });
+
+  it('leaves out votes older than the window and adds up to the total inside it', () => {
+    const { data } = world([entry('run', '2026-06-01'), entry('run', '2026-09-22')], { completions: [done('c1', 'stretch', '2026-09-15')] });
+    const weeks = weeklyVotes(votesList('runner', data), asOf);
+    expect(weeks).toHaveLength(8);
+    expect(weeks.reduce((a, b) => a + b, 0)).toBe(2);
+    expect(votesFor('runner', data).count).toBe(3);
+  });
+});
+
 describe('unlockPath', () => {
   const runner = { links: [{ metric: def('run'), weight: 2 as const }] };
   const states = (s: ReturnType<typeof unlockPath>) => s.map((x) => x.state);
@@ -82,6 +99,36 @@ describe('unlockPath', () => {
     const points = [{ metricId: 'run', value: 1, day: addDays(asOf, -27) }];
     expect(unlockPath(runner, points, asOf)[2].state).toBe('done');
     expect(unlockPath(runner, points, addDays(asOf, -1))[2].state).toBe('active');
+  });
+});
+
+describe('appUnlockPath', () => {
+  const runner = { links: [{ metric: def('run'), weight: 2 as const }], since: null };
+  const writer = { links: [{ metric: def('pages'), weight: 2 as const }], since: null };
+  const states = (s: ReturnType<typeof appUnlockPath>) => s.map((x) => x.state);
+  const daily = (metricId: string, from: string, to: string) => {
+    const out = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) out.push({ metricId, value: 2, day: d });
+    return out;
+  };
+
+  it('starts with the first entry active and the rest locked', () => {
+    expect(states(appUnlockPath([runner, writer], [], asOf))).toEqual(['active', 'locked', 'locked', 'locked']);
+  });
+
+  it('follows the identity that started soonest', () => {
+    const points = [...daily('run', addDays(asOf, -3), asOf), ...daily('pages', addDays(asOf, -1), asOf)];
+    const steps = appUnlockPath([runner, writer], points, asOf);
+    expect(steps[1]).toMatchObject({ state: 'active', days: 4, of: 7, unlocksOn: addDays(asOf, 3) });
+  });
+
+  it('unlocks the month-on-month change on the day the first delta exists', () => {
+    const first = addDays(asOf, -(TRENDS_DAYS - 1));
+    const points = daily('run', first, asOf);
+    expect(appUnlockPath([runner], points, asOf)[3].state).toBe('done');
+    expect(appUnlockPath([runner], points, addDays(asOf, -1))[3].state).toBe('active');
+    expect(alignmentDelta(runner.links, points, [], asOf).delta).not.toBeNull();
+    expect(alignmentDelta(runner.links, points, [], addDays(asOf, -1)).delta).toBeNull();
   });
 });
 

@@ -2,9 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 
-import { formatRecord } from '@/features/days/domain';
-import { useRecord } from '@/features/days/views';
-import { identityInputs } from '@/features/identities/views';
+import { formatSteps } from '@/features/days/domain';
+import { useSteps } from '@/features/days/views';
+import { intendedVsActual, overallAlignment, weekHonesty } from '@/features/insights/align';
+import { identityInputs, useIdentityViews } from '@/features/identities/views';
 import { plansKept } from '@/features/planning/domain';
 import { usePlanData } from '@/features/planning/views';
 import { formatChange } from '@/features/metrics/domain';
@@ -12,7 +13,7 @@ import { type DayWin, weekReview } from '@/features/week/domain';
 import { useFullestDays } from '@/features/progress/views';
 import { Avatar, Button, Card, HeaderAction, NavHeader, Row, Screen } from '@/shared/components/ui';
 import { addDays, fmt, parseDay, today, WEEKDAY_INITIALS, weekStart as mondayOf } from '@/shared/lib/dates';
-import { useData } from '@/shared/store/data';
+import { pointsOf, useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
 /** Every win that week, day by day, so daily goals get celebrated without a card each day. */
@@ -91,7 +92,13 @@ export default function WeekInReview() {
   const nextWeek = addDays(ws, 7);
   const planning = s.settings.planningEnabled;
   const fullest = useFullestDays(ws, today());
-  const { week: daysWon } = useRecord(ws, 1);
+  const { week: steps } = useSteps(ws, 1);
+  const views = useIdentityViews();
+  const honesty = useMemo(() => {
+    const rows = intendedVsActual(s.metrics, s.links, s.identities, (id) => pointsOf(s, id), review.weekEnd);
+    return weekHonesty(rows, overallAlignment(views));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.version, review.weekEnd, views]);
 
   return (
     <Screen modal header={<NavHeader back={false} left={<HeaderAction label="Close" onPress={() => router.back()} />} />}>
@@ -99,9 +106,9 @@ export default function WeekInReview() {
         <Text className="font-body text-body-sm text-muted">
           Week of {fmt.short(review.weekStart)} – {fmt.short(review.weekEnd)}
         </Text>
-        <Text className="font-heading text-display-lg text-ink">Your week</Text>
+        <Text className="font-heading text-display-lg text-ink">Your week, honestly</Text>
         <Text className="font-body text-body-md text-muted">
-          Compared with your usual four weeks.
+          {honesty.aligned !== null ? `${honesty.aligned}% aligned. Compared with your usual four weeks.` : 'Compared with your usual four weeks.'}
         </Text>
       </View>
       <Card className="gap-4">
@@ -129,11 +136,11 @@ export default function WeekInReview() {
           );
         })}
       </Card>
-      {daysWon.won + daysWon.lost ? (
-        <Card onPress={() => router.push({ pathname: '/wins/[weekStart]', params: { weekStart: ws } })}>
-          <Text className="font-body-bold text-overline uppercase text-muted">Days won</Text>
+      {steps.rated ? (
+        <Card onPress={() => router.push({ pathname: '/steps/[weekStart]', params: { weekStart: ws } })}>
+          <Text className="font-body-bold text-overline uppercase text-muted">Steps forward</Text>
           <Text className="font-heading text-heading-card text-ink">
-            You called {formatRecord(daysWon.won, daysWon.lost)} this week
+            You took {formatSteps(steps.total)} forward this week
           </Text>
         </Card>
       ) : null}
@@ -155,6 +162,41 @@ export default function WeekInReview() {
         <Text className="font-body text-body-sm text-muted">
           Skipped: {review.skipped.map((x) => `${x.metric}, ${x.days} ${x.days === 1 ? 'day' : 'days'}`).join(' · ')}. Skipped days aren’t counted.
         </Text>
+      ) : null}
+      {honesty.planned.length ? (
+        <Card className="gap-3">
+          <Text className="font-body-bold text-overline uppercase text-muted">Planned vs done</Text>
+          {honesty.planned.map((r) => (
+            <Row key={r.metric.id} className="justify-between gap-2">
+              <Text className="flex-1 font-body-semibold text-label text-ink">{r.metric.name}</Text>
+              <Text className="font-body text-caption text-muted">
+                {r.actual} / {r.intended}
+              </Text>
+            </Row>
+          ))}
+        </Card>
+      ) : null}
+      {honesty.worked.length || honesty.slipped.length ? (
+        <Row className="items-stretch gap-3">
+          <Card className="flex-1 gap-1">
+            <Text className="font-body-bold text-overline uppercase text-muted">Worked</Text>
+            <Text className="font-body text-body-sm text-ink">
+              {honesty.worked.length ? honesty.worked.map((r) => r.metric.name).join(', ') : 'Nothing hit its aim yet.'}
+            </Text>
+          </Card>
+          <Card className="flex-1 gap-1">
+            <Text className="font-body-bold text-overline uppercase text-muted">Slipped</Text>
+            <Text className="font-body text-body-sm text-ink">
+              {honesty.slipped.length ? honesty.slipped.map((r) => r.metric.name).join(', ') : 'Nothing drifted.'}
+            </Text>
+          </Card>
+        </Row>
+      ) : null}
+      {honesty.oneChange ? (
+        <Card className="gap-1">
+          <Text className="font-body-bold text-overline uppercase text-muted">One change for next week</Text>
+          <Text className="font-body text-body-md text-ink">{honesty.oneChange}</Text>
+        </Card>
       ) : null}
       {planning && kept.total ? (
         <Text className="font-body text-body-md text-ink">

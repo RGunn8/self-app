@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#f5f6f8",
+        "backgroundColor": "#c67139",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -46,7 +46,34 @@
       "./plugins/withoutPushEntitlement",
       "expo-notifications",
       "expo-build-properties",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "TodayWidget",
+              "displayName": "Today",
+              "description": "Your plans and day score for today",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryCircular"
+                ],
+                "initialLayout": "./src/features/widgets/TodayWidget.tsx"
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Self uses the microphone so you can add a task by saying it.",
+          "speechRecognitionPermission": "Self turns what you say into the task's text."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -12,7 +12,7 @@ export default function DayScoreOnboarding() {
   const finish = (dayScoreEnabled: boolean) => () => {
     settingsRepo.update({ onboardedAt: Date.now(), dayScoreEnabled });
     router.replace('/');
-    // One offer at the end of setup; "Continue with free" closes it onto Today.
+    // One offer at the end of setup; "Continue with free" closes it onto Home.
     if (!isProNow()) router.push({ pathname: '/paywall', params: { feature: 'onboarding' } });
   };
 

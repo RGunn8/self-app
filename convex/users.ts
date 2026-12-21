@@ -22,7 +22,7 @@ const BATCH = 4000;
 
 /**
  * Delete up to `budget` of the user's rows; once none are left, the account itself: sessions,
- * refresh tokens, logins and the user. Returns how much budget is left, or -1 when there's more to do.
+ * refresh tokens, logins, sign-in rate limits and the user. Returns how much budget is left, or -1 when there's more to do.
  */
 async function deleteUser(ctx: MutationCtx, userId: Id<'users'>, budget: number): Promise<number> {
   for (const t of TABLE_NAMES) {
@@ -40,6 +40,10 @@ async function deleteUser(ctx: MutationCtx, userId: Id<'users'>, budget: number)
   for (const account of await ctx.db.query('authAccounts').withIndex('userIdAndProvider', (q) => q.eq('userId', userId)).collect()) {
     for (const code of await ctx.db.query('authVerificationCodes').withIndex('accountId', (q) => q.eq('accountId', account._id)).collect()) {
       await ctx.db.delete(code._id);
+    }
+    // Failed password sign-ins are counted per account id.
+    for (const limit of await ctx.db.query('authRateLimits').withIndex('identifier', (q) => q.eq('identifier', account._id)).collect()) {
+      await ctx.db.delete(limit._id);
     }
     await ctx.db.delete(account._id);
   }

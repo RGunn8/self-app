@@ -4,26 +4,26 @@ import { create } from 'zustand';
 
 import { deleteAccount } from '@/features/account/actions';
 import { seedDemo } from '@/shared/db/seed';
-import { useData } from '@/shared/store/data';
+import { type Snapshot, useData } from '@/shared/store/data';
 
 type SignIn = (provider: string, params?: Record<string, string>) => Promise<unknown>;
 type SignOut = () => Promise<void>;
 
-/** seeding: signed in and loading sample data; the root layout holds a loading screen meanwhile. */
-export const useDemo = create<{ status: 'idle' | 'starting' | 'seeding' }>(() => ({ status: 'idle' }));
+/** starting: signing in to a new demo; the root layout holds a loading screen until Maya's data is shown. */
+export const useDemo = create<{ status: 'idle' | 'starting' }>(() => ({ status: 'idle' }));
 
-const SNAPSHOT_TIMEOUT_MS = 20_000;
+const WAIT_MS = 20_000;
 
-/** Resolves once the signed-in snapshot has arrived (writes need it for their optimistic update). */
-function snapshotReady(): Promise<void> {
-  if (useData.getState().ready) return Promise.resolve();
+/** Resolves once the snapshot store passes `test`. */
+function storeWhere(test: (s: Snapshot) => boolean): Promise<void> {
+  if (test(useData.getState())) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       stop();
       reject(new Error('Timed out waiting for data'));
-    }, SNAPSHOT_TIMEOUT_MS);
+    }, WAIT_MS);
     const stop = useData.subscribe((s) => {
-      if (!s.ready) return;
+      if (!test(s)) return;
       clearTimeout(timer);
       stop();
       resolve();
@@ -31,16 +31,28 @@ function snapshotReady(): Promise<void> {
   });
 }
 
-export async function startDemo(signIn: SignIn) {
+/**
+ * Sign in to a new demo account and show Maya's data. The app builds the same rows the server
+ * writes and shows them at once (the seed's optimistic update); the server takes a couple of
+ * seconds to commit them in the background. If that write fails, the demo is left and
+ * `onFailed` says so.
+ */
+export async function startDemo(signIn: SignIn, signOut: SignOut, onFailed: () => void) {
   if (useDemo.getState().status !== 'idle') return;
-  // 'seeding' from the moment the session lands, so the app never shows an empty account first.
+  // From before the session lands, so the app never shows an empty account first.
   useDemo.setState({ status: 'starting' });
   try {
     await signIn('anonymous');
-    useDemo.setState({ status: 'seeding' });
-    await snapshotReady();
-    // One server transaction, which also names the account Maya and skips onboarding.
-    await seedDemo();
+    // The first (empty) snapshot means the connection carries the new session; a write sent
+    // before then would arrive signed out. Writes after the seed queue behind it, so none can
+    // reach the server before Maya's rows exist.
+    await storeWhere((s) => s.ready);
+    seedDemo({ demo: true }).catch((e) => {
+      console.error('Demo seed failed', e);
+      onFailed();
+      signOut().catch(() => {});
+    });
+    await storeWhere((s) => s.identities.length > 0);
   } finally {
     useDemo.setState({ status: 'idle' });
   }

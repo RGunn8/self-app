@@ -54,7 +54,7 @@ export default function SuggestionsScreen() {
           <Text className="font-heading text-display-md text-ink">{status === 'ready' ? 'Here’s who we heard' : 'Reading what you wrote…'}</Text>
           <Text className="font-body text-body-md text-muted">
             {status === 'ready'
-              ? 'Keep what sounds like you and tap to drop the rest. You can rename, re-prioritise and change targets any time.'
+              ? 'Keep what sounds like you and tap to drop the rest. Start small: these can run on their own before you add more.'
               : 'Turning it into identities and a few things to track for each.'}
           </Text>
         </View>

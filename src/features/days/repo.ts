@@ -1,7 +1,7 @@
 // All writes for this feature go through here. One live row per day, made by whichever half comes first.
 import { randomUUID } from 'expo-crypto';
 
-import type { DayRecord, DayResult } from '@/features/days/model';
+import type { DayRecord } from '@/features/days/model';
 import { push } from '@/shared/db/client';
 import type { Cell, Op } from '@/shared/db/ops';
 import { removed, stamp, touched } from '@/shared/db/rows';
@@ -19,7 +19,7 @@ function dayOp(day: string, set: Partial<DayRecord>): Op {
     intention: null,
     focusIdentityId: null,
     startedAt: null,
-    result: null,
+    steps: null,
     reflection: null,
     reviewedAt: null,
   };
@@ -30,7 +30,7 @@ const write = (day: string, set: Partial<DayRecord>) => push([dayOp(day, set)]);
 
 export const daysRepo = {
   /**
-   * The morning half: what would make today a win, who it's for, and the trackers that decide it.
+   * The morning half: what would be a step forward today, who it's for, and the trackers that are its targets.
    * The day's goals are replaced as a set, in the same transaction; pass no goals to leave them as
    * they are (once they're locked).
    */
@@ -43,12 +43,26 @@ export const daysRepo = {
       ...(goals ?? []).map((g, position): Op => ({ op: 'insert', table: 'day_goals', row: { ...stamp(), day, metricId: g.metricId, target: g.target, position } })),
     ]);
   },
-  /** The evening half: the call, and what made the difference. */
-  review(day: string, result: DayResult, reflection: string) {
-    write(day, { result, reflection: reflection.trim() || null, reviewedAt: Date.now() });
+  /**
+   * The evening half: steps forward, what helped, and how far each chosen identity moved. Identities
+   * left out of the breakdown lose their row; it all goes as one batch.
+   */
+  review(day: string, steps: number, reflection: string, perIdentity: { identityId: string; steps: number }[]) {
+    const existing = useData.getState().identitySteps.filter((r) => r.day === day);
+    const keep = new Set(perIdentity.map((x) => x.identityId));
+    push([
+      dayOp(day, { steps, reflection: reflection.trim() || null, reviewedAt: Date.now() }),
+      ...existing.filter((r) => !keep.has(r.identityId)).map((r): Op => ({ op: 'patch', table: 'identity_steps', id: r.id, set: removed() })),
+      ...perIdentity.map((x): Op => {
+        const row = existing.find((r) => r.identityId === x.identityId);
+        return row
+          ? { op: 'patch', table: 'identity_steps', id: row.id, set: { steps: x.steps, ...touched() } }
+          : { op: 'insert', table: 'identity_steps', row: { ...stamp(), day, identityId: x.identityId, steps: x.steps } };
+      }),
+    ]);
   },
-  /** Take the call back; the intention stays. */
+  /** Take the rating back; the intention and the breakdown stay, so a new review starts from them. */
   reopen(day: string) {
-    write(day, { result: null, reviewedAt: null });
+    write(day, { steps: null, reviewedAt: null });
   },
 };

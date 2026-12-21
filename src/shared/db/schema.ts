@@ -1,7 +1,7 @@
 // Every table, by its Convex name. Each feature owns its tables in its own model.ts;
 // convex/schema.ts builds the deployment's schema from this.
 import { entitlementFields, entitlements, usage, usageFields } from '@/features/billing/model';
-import { dayFields, dayGoalFields, dayGoals, days } from '@/features/days/model';
+import { dayFields, dayGoalFields, dayGoals, days, identityStepFields, identitySteps } from '@/features/days/model';
 import { identities, identityFields, identityPriorityHistory, identityPriorityHistoryFields, pauseFields, pauses } from '@/features/identities/model';
 import { entries, entryFields } from '@/features/logging/model';
 import { identityMetricFields, identityMetrics, metricFields, metrics } from '@/features/metrics/model';
@@ -23,6 +23,7 @@ export const tables = {
   plans,
   days,
   day_goals: dayGoals,
+  identity_steps: identitySteps,
   settings,
   entitlements,
   usage,
@@ -43,6 +44,7 @@ export const fields = {
   plans: planFields,
   days: dayFields,
   day_goals: dayGoalFields,
+  identity_steps: identityStepFields,
   settings: settingsFields,
   entitlements: entitlementFields,
   usage: usageFields,

@@ -2,10 +2,16 @@
 import { api } from '@convex/_generated/api';
 import * as Notifications from 'expo-notifications';
 
+import { clearWidget } from '@/features/widgets/sync';
 import { convex } from '@/shared/db/client';
+import { clearOffline } from '@/shared/db/offline';
 
-/** Reminders and check-ins were scheduled from this person's plans; they go when they sign out. */
-export const clearDeviceForSignOut = () => Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+/** Reminders, check-ins, the widget and the offline copy are this person's; they go when they sign out. */
+export function clearDeviceForSignOut() {
+  clearWidget();
+  clearOffline();
+  return Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+}
 
 /** Delete everything the account owns, then the account. Batched, so it survives large histories. */
 export async function deleteAccount() {

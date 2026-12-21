@@ -1,49 +1,41 @@
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import { Text, View } from 'react-native';
+import { useShallow } from 'zustand/react/shallow';
 
-import { type Alignment, BASELINE_DAYS } from '@/features/identities/domain';
+import type { PauseRange } from '@/features/identities/domain';
 import type { IdentityView } from '@/features/identities/views';
-import { formatChange, formatValue, periodLabel, STATUS_LABEL } from '@/features/metrics/domain';
-import { useSettings } from '@/features/settings/useSettings';
-import { Bar, Sparkline } from '@/shared/components/charts';
+import { formatValue, periodLabel, STATUS_LABEL } from '@/features/metrics/domain';
+import { votesList, weeklyVotes } from '@/features/progress/domain';
+import { logDataOf } from '@/features/progress/views';
+import { WeekBars } from '@/shared/components/charts';
 import { Avatar, Card, Pill, Row } from '@/shared/components/ui';
 import { fmt } from '@/shared/lib/dates';
+import { useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
-export function alignmentLabel(a: Alignment, pauseEnd?: string | null): string {
-  switch (a.status) {
-    case 'scored':
-      return `${a.score}% aligned`;
-    case 'baseline':
-      return `Day ${BASELINE_DAYS - a.daysToGo} of ${BASELINE_DAYS}`;
-    case 'paused':
-      return pauseEnd ? `Paused until ${fmt.short(pauseEnd)}` : 'Paused';
-    default:
-      return 'No data yet';
-  }
+/** "Paused until Nov 20", or "Paused" when it has no end date. */
+export function pausedLabel(pause: Pick<PauseRange, 'endDate'>): string {
+  return pause.endDate ? `Paused until ${fmt.short(pause.endDate)}` : 'Paused';
 }
 
-export function AlignmentPill({ view }: { view: IdentityView }) {
-  const p = useTheme();
-  const display = useSettings((s) => s.scoreDisplay);
-  const acc = accentFor(p, view.identity.accent);
-  if (display === 'hidden' && view.alignment.status === 'scored') return null;
-  if (display === 'bar' && view.alignment.status === 'scored') {
-    return (
-      <View className="w-[72px]">
-        <Bar ratio={view.alignment.score / 100} color={acc.base} track={acc.tint} thickness={8} label={`${view.alignment.score}% aligned`} />
-      </View>
-    );
-  }
-  return <Pill label={alignmentLabel(view.alignment, view.pause?.endDate)} bg={acc.tint} fg={acc.deep} />;
+/** "2 more than last week", said plainly and never as a loss. */
+export function weekComparison(now: number, last: number): string {
+  if (now === last) return last === 0 ? 'A fresh week' : 'Same as last week';
+  if (now > last) return `${now - last} more than last week`;
+  return `Last week ${last}`;
 }
 
 export function IdentityCard({ view }: { view: IdentityView }) {
   const p = useTheme();
   const acc = accentFor(p, view.identity.accent);
   const h = view.headline;
-  const paused = view.alignment.status === 'paused';
-  const trendColor = h?.trend.status === 'improving' ? p.positive : p.textMuted;
+  const paused = !!view.pause;
+  const logData = useData(useShallow(logDataOf));
+  const day = useData((s) => s.day);
+  const weeks = useMemo(() => weeklyVotes(votesList(view.identity.id, logData, view.identity.restartedAt), day), [view.identity.id, view.identity.restartedAt, logData, day]);
+  const now = weeks[weeks.length - 1];
+  const last = weeks[weeks.length - 2];
   return (
     <Card onPress={() => router.push(`/identity/${view.identity.id}`)} className={paused ? 'opacity-70' : undefined}>
       <Row className="justify-between">
@@ -53,33 +45,27 @@ export function IdentityCard({ view }: { view: IdentityView }) {
             {view.identity.name}
           </Text>
         </Row>
-        <AlignmentPill view={view} />
+        {view.pause ? <Pill label={pausedLabel(view.pause)} bg={acc.tint} fg={acc.deep} /> : null}
+      </Row>
+      <Row className="items-end justify-between gap-4">
+        <View className="flex-1 gap-0.5">
+          <Row className="items-baseline gap-1.5">
+            <Text className="font-body-bold text-metric-lg text-ink">{now}</Text>
+            <Text className="font-body-semibold text-label text-muted">{now === 1 ? 'win this week' : 'wins this week'}</Text>
+          </Row>
+          <Text className="font-body-semibold text-label" style={{ color: now > last ? p.positive : p.textMuted }}>
+            {weekComparison(now, last)}
+          </Text>
+        </View>
+        <View className="w-[120px]">
+          <WeekBars values={weeks} color={acc.base} track={acc.tint} label={`Wins per week, last ${weeks.length} weeks`} />
+        </View>
       </Row>
       {h ? (
-        <Row className="justify-between items-end">
-          <View className="gap-0.5 flex-1">
-            <Text numberOfLines={1} className="font-body text-caption text-muted">
-              {h.metric.name} · 4-week avg
-            </Text>
-            <Row className="gap-1 items-baseline">
-              <Text className="font-body-bold text-metric-lg text-ink">{formatValue(h.trend.current)}</Text>
-              <Text className="font-body-semibold text-label text-muted">
-                {periodLabel(h.metric)}
-              </Text>
-            </Row>
-            {h.trend.current !== null ? (
-              <Text style={{ color: trendColor }} className="font-body-semibold text-label">
-                {formatChange(h.trend.change)}
-                {h.trend.status !== 'steady' ? `  ${STATUS_LABEL[h.trend.status]}` : ''}
-              </Text>
-            ) : (
-              <Text className="font-body-semibold text-label text-muted">
-                Nothing logged yet
-              </Text>
-            )}
-          </View>
-          <Sparkline values={h.spark} color={acc.base} />
-        </Row>
+        <Text numberOfLines={1} className="font-body text-caption text-muted">
+          {h.metric.name} · {h.trend.current !== null ? `${formatValue(h.trend.current)} ${periodLabel(h.metric)}` : 'nothing logged yet'}
+          {h.trend.current !== null && h.trend.status !== 'steady' ? ` · ${STATUS_LABEL[h.trend.status]}` : ''}
+        </Text>
       ) : (
         <Text className="font-body text-body-sm text-muted">
           Add something to track to see how you’re living as {view.identity.name}.

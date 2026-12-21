@@ -1,28 +1,38 @@
 import { router } from 'expo-router';
-import { CalendarDays, Settings as Gear } from 'lucide-react-native';
-import { useMemo } from 'react';
+import { Plus } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
 import { Pressable, SectionList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BalanceList } from '@/features/balance/components/BalanceList';
+import { GoalsList } from '@/features/goals/components/GoalsList';
+import { TrackersList } from '@/features/metrics/components/TrackersList';
 import { createIdentity } from '@/features/identities/actions';
 import { DemoBanner } from '@/features/account/components/DemoBanner';
 import { IdentityCard } from '@/features/identities/components/IdentityCard';
 import { PRIORITIES, useIdentityViews } from '@/features/identities/views';
-import { TodayStrip } from '@/features/planning/components/TodayStrip';
+import { ProjectsList } from '@/features/projects/components/ProjectsList';
 import { formatAmount } from '@/features/metrics/domain';
-import { DayRing } from '@/features/progress/components/DayRing';
-import { useDayScore } from '@/features/progress/views';
-import { Button, Card, EmptyState, HeaderAction, ICON_STROKE, ListRow, Overline, Row } from '@/shared/components/ui';
-import { fmt, greeting, today } from '@/shared/lib/dates';
+import { Button, Card, EmptyState, HeaderAction, ICON_STROKE, ListRow, Overline, Row, Segmented } from '@/shared/components/ui';
+import { fmt } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { space, useTheme } from '@/shared/theme';
 
+type View_ = 'identities' | 'trackers' | 'goals' | 'projects' | 'balance';
+const VIEWS: { key: View_; label: string }[] = [
+  { key: 'identities', label: 'Identities' },
+  { key: 'trackers', label: 'Trackers' },
+  { key: 'goals', label: 'Goals' },
+  { key: 'projects', label: 'Projects' },
+  { key: 'balance', label: 'Balance' },
+];
+
+/** Areas: who you're becoming, as a list of identities, the trackers you log, the goals and projects under way, or side by side as a balance. */
 export default function IdentitiesTab() {
   const p = useTheme();
   const insets = useSafeAreaInsets();
   const views = useIdentityViews();
-  const userName = useData((s) => s.settings.userName);
-  const score = useDayScore(today());
+  const [mode, setMode] = useState<View_>('identities');
   const entries = useData((s) => s.entries);
   const metrics = useData((s) => s.metrics);
 
@@ -43,32 +53,51 @@ export default function IdentitiesTab() {
   }, [entries, metrics]);
 
   const header = (
-    <View className="gap-1 pb-2">
+    <View className="gap-3 pb-2">
       <DemoBanner />
-      <Row className="justify-between">
-        <Text className="font-body text-body-sm text-muted">
-          {greeting()}
-          {userName ? `, ${userName}` : ''} · {fmt.dowShort(today())}
-        </Text>
-        <Row className="gap-4">
-          <Pressable onPress={() => router.push('/history')} hitSlop={10} accessibilityLabel="Log calendar" accessibilityRole="button">
-            <CalendarDays size={22} color={p.textMuted} strokeWidth={ICON_STROKE} />
-          </Pressable>
-          <Pressable onPress={() => router.push('/settings')} hitSlop={10} accessibilityLabel="Settings" accessibilityRole="button">
-            <Gear size={22} color={p.textMuted} strokeWidth={ICON_STROKE} />
-          </Pressable>
+      <View className="gap-1">
+        <Text className="font-body text-body-sm text-muted">Who you’re becoming</Text>
+        <Row className="justify-between gap-3">
+          <Text className="flex-1 font-heading text-display-md text-ink">{views.length ? 'How are you living lately?' : 'Who do you want to become?'}</Text>
+          {views.length ? (
+            <Pressable
+              onPress={createIdentity}
+              accessibilityRole="button"
+              accessibilityLabel="New identity"
+              className="h-10 w-10 items-center justify-center rounded-full bg-chip active:bg-neutral-300">
+              <Plus size={20} color={p.text} strokeWidth={ICON_STROKE} />
+            </Pressable>
+          ) : null}
         </Row>
-      </Row>
-      {score && views.length ? <DayRing score={score} compact prefix="Today" /> : null}
-      <Text className="font-heading text-display-lg text-ink">{views.length ? 'How are you living lately?' : 'Who do you want to become?'}</Text>
-      {views.length ? <TodayStrip /> : null}
+      </View>
+      {views.length ? <Segmented options={VIEWS} value={mode} onChange={setMode} accessibilityLabel="Show" /> : null}
+      {views.length && mode === 'trackers' ? (
+        <View className="pt-2">
+          <TrackersList />
+        </View>
+      ) : null}
+      {views.length && mode === 'goals' ? (
+        <View className="pt-2">
+          <GoalsList />
+        </View>
+      ) : null}
+      {views.length && mode === 'projects' ? (
+        <View className="pt-2">
+          <ProjectsList />
+        </View>
+      ) : null}
+      {views.length && mode === 'balance' ? (
+        <View className="pt-2">
+          <BalanceList />
+        </View>
+      ) : null}
     </View>
   );
 
   return (
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + space.md }}>
       <SectionList
-        sections={sections}
+        sections={mode === 'identities' ? sections : []}
         keyExtractor={(v) => v.identity.id}
         stickySectionHeadersEnabled={false}
         contentContainerClassName="px-gutter pb-[120px] gap-3"
@@ -80,14 +109,16 @@ export default function IdentitiesTab() {
         )}
         renderItem={({ item }) => <IdentityCard view={item} />}
         ListEmptyComponent={
+          views.length ? undefined : (
           <EmptyState
             title="Start with one identity"
             body="You’ll decide what it means and what to track. For example: a runner, a present parent, a writer."
             action={<Button label="Create your first identity" onPress={createIdentity} className="self-stretch" />}
           />
+          )
         }
         ListFooterComponent={
-          views.length ? (
+          views.length && mode === 'identities' ? (
             <View className="gap-3 pt-6">
               {recent.length ? (
                 <>

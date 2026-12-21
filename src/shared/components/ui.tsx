@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, createContext, type ReactNode, useContext } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -101,6 +101,23 @@ export function NavHeader({
   );
 }
 
+/** The top of a sheet that goes in steps: back (or close) on the left, one dot per step, an optional action on the right. */
+export function StepHeader({ step, count, backLabel, onBack, right }: { step: number; count: number; backLabel: string; onBack: () => void; right?: ReactNode }) {
+  return (
+    <View className="h-header flex-row items-center justify-between px-3">
+      <View className="min-w-[80px] flex-row">
+        <HeaderAction label={backLabel} onPress={onBack} />
+      </View>
+      <View accessible accessibilityLabel={`Step ${step + 1} of ${count}`} className="flex-row items-center gap-1.5">
+        {Array.from({ length: count }, (_, i) => (
+          <View key={i} className={cx('h-1.5 rounded-pill', i === step ? 'w-4 bg-accent' : i < step ? 'w-1.5 bg-accent' : 'w-1.5 bg-chip')} />
+        ))}
+      </View>
+      <View className="min-w-[80px] flex-row items-center justify-end">{right}</View>
+    </View>
+  );
+}
+
 export function HeaderAction({ label, onPress, bold }: { label: string; onPress: () => void; bold?: boolean }) {
   return (
     <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" className="p-2">
@@ -184,7 +201,8 @@ export function Segmented<K extends string>({
             accessibilityState={{ checked: on }}
             // The selected option uses the strong "selected" fill so it reads clearly in light and dark.
             className={cx('flex-1 items-center rounded-pill py-[9px]', on && 'bg-selected')}>
-            <Text className={cx('text-[14px]', on ? 'font-body-bold text-on-selected' : 'font-body-semibold text-ink')}>
+            {/* Shrinks a little rather than cut off when there are many options (Areas has five). */}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} className={cx('text-[14px]', on ? 'font-body-bold text-on-selected' : 'font-body-semibold text-ink')}>
               {o.label}
             </Text>
           </Pressable>
@@ -327,6 +345,57 @@ export function Row({ children, className, ...rest }: ViewProps & { children: Re
   );
 }
 
+/** True inside a RowGroup: rows drop their own corners and sit flush, with hairlines between them. */
+const InRowGroup = createContext(false);
+
+/** A titled group of rows drawn as one card, with a hairline between rows. Takes ListRow and RowBlock children. */
+export function RowGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View className="gap-2">
+      <Overline>{title}</Overline>
+      <InRowGroup.Provider value={true}>
+        <View className="gap-px overflow-hidden rounded-md bg-divider">{children}</View>
+      </InRowGroup.Provider>
+    </View>
+  );
+}
+
+/** Free-form content inside a RowGroup: a labelled control such as a segmented choice or a time picker. */
+export function RowBlock({ label, help, children }: { label?: string; help?: string; children: ReactNode }) {
+  return (
+    <View className="gap-2 bg-card px-4 py-3">
+      {label ? <Text className="font-body-bold text-[15px] text-ink">{label}</Text> : null}
+      {children}
+      {help ? <Text className="font-body text-caption text-muted">{help}</Text> : null}
+    </View>
+  );
+}
+
+/** − n + for a small whole number, as the right side of a row. */
+export function CountStepper({ value, min, max, onChange, noun }: { value: number; min: number; max: number; onChange: (n: number) => void; noun: string }) {
+  const btn = (label: string, d: number, disabled: boolean) => (
+    <Pressable
+      onPress={() => onChange(value + d)}
+      disabled={disabled}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={d > 0 ? `More ${noun}` : `Fewer ${noun}`}
+      className="h-9 w-9 items-center justify-center rounded-full bg-chip"
+      style={{ opacity: disabled ? 0.4 : 1 }}>
+      <Text className="font-body-bold text-[18px] text-ink">{label}</Text>
+    </Pressable>
+  );
+  return (
+    <Row className="gap-2">
+      {btn('−', -1, value <= min)}
+      <Text accessibilityLabel={`${value} ${noun}`} className="w-7 text-center font-body-bold text-[17px] text-ink">
+        {value}
+      </Text>
+      {btn('+', 1, value >= max)}
+    </Row>
+  );
+}
+
 export function ListRow({
   title,
   sub,
@@ -340,12 +409,13 @@ export function ListRow({
   onPress?: () => void;
   left?: ReactNode;
 }) {
+  const grouped = useContext(InRowGroup);
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      className="min-h-[56px] flex-row items-center gap-3 rounded-md bg-card px-4 py-3 active:bg-chip">
+      className={cx('min-h-[56px] flex-row items-center gap-3 bg-card px-4 py-3 active:bg-chip', !grouped && 'rounded-md')}>
       {left}
       <View className="flex-1 gap-0.5">
         <Text className="text-ink font-body-bold text-[15px]">

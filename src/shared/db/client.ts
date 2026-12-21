@@ -3,6 +3,7 @@
 import { api } from '@convex/_generated/api';
 import { ConvexReactClient } from 'convex/react';
 
+import { type Batch, enqueue, pendingBatches, settle } from '@/shared/db/offline';
 import { applyOps, type Op, type Row, type Tables } from '@/shared/db/ops';
 import type { TableName } from '@/shared/db/schema';
 
@@ -24,9 +25,29 @@ export const setWriteErrorHandler = (handler: (e: unknown) => void) => {
   onWriteError = handler;
 };
 
-/** Send a batch of writes as one transaction, shown optimistically until the server confirms. */
+/**
+ * Send a batch of writes as one transaction, shown optimistically until the server confirms.
+ * Kept in the outbox until then, so it survives the app closing without a connection.
+ */
 export function push(ops: Op[]) {
   if (ops.length === 0) return;
+  send(enqueue(ops));
+  onPushed(ops);
+}
+
+// Lets the snapshot store show a write while it's running on the cached copy (offline, before
+// Convex has a result for the optimistic update to patch). Same hook pattern as onWriteError.
+let onPushed: (ops: Op[]) => void = () => {};
+export const setPushListener = (listener: (ops: Op[]) => void) => {
+  onPushed = listener;
+};
+
+const inFlight = new Set<string>();
+
+// Convex holds a mutation until it reaches the server, however long that takes; it only settles
+// once the server has answered. The outbox copy covers the app being closed before then.
+function send({ id, ops }: Batch) {
+  inFlight.add(id);
   convex()
     .mutation(api.sync.apply, { ops }, {
       optimisticUpdate: (store) => {
@@ -34,8 +55,20 @@ export function push(ops: Op[]) {
         if (current) store.setQuery(api.sync.snapshot, {}, applyOps(current, ops));
       },
     })
-    // The optimistic change is rolled back by Convex; say so rather than fail silently.
-    .catch((e) => onWriteError(e));
+    .then(
+      () => settle(id),
+      // Refused (e.g. a free-plan limit): Convex rolls the change back; say so rather than fail silently.
+      (e) => {
+        settle(id);
+        onWriteError(e);
+      },
+    )
+    .finally(() => inFlight.delete(id));
+}
+
+/** Send writes left over from an earlier session. Safe to repeat: the server skips rows it already has. */
+export function resendPending() {
+  for (const batch of pendingBatches()) if (!inFlight.has(batch.id)) send(batch);
 }
 
 /** Every row, soft-deleted ones included (for backups). */

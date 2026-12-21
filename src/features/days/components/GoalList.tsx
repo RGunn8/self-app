@@ -16,7 +16,7 @@ export function goalText({ goal, metric, value }: GoalProgress) {
 }
 
 /**
- * The day's win trackers and how far along each one is. `planned` shows targets only (a day that
+ * The day's targets and how far along each one is. `planned` shows targets only (a day that
  * hasn't happened yet); `onLog` adds a quick log button to each tracker not yet met.
  */
 export function GoalList({ goals, bars = true, planned = false, onLog }: { goals: GoalProgress[]; bars?: boolean; planned?: boolean; onLog?: (metricId: string) => void }) {

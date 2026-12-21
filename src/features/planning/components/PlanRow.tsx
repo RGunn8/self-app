@@ -5,7 +5,9 @@ import { type GestureResponderEvent, Pressable, Text, View } from 'react-native'
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { completeIntention, moveToTomorrow, openSession, removePlan, reopenIntention, skipPlan } from '@/features/planning/actions';
+import { useSystemMins } from '@/features/planning/budgetStore';
 import { formatTime, type PlanItem } from '@/features/planning/domain';
+import { formatMins } from '@/features/tasks/domain';
 import { ICON_STROKE, Row } from '@/shared/components/ui';
 import { useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
@@ -30,6 +32,8 @@ export function PlanRow({ item }: { item: PlanItem }) {
   const metric = useData((s) => (item.plan.metricId ? s.metrics.find((m) => m.id === item.plan.metricId) : undefined));
   const who = item.identityIds.map((id) => identities.find((i) => i.id === id)).filter((i) => i !== undefined);
   const acc = accentFor(p, who[0]?.accent);
+  const systemMins = useSystemMins();
+  const mins = item.kind === 'system' ? systemMins(item.plan.systemId) : null;
   const done = item.status === 'done';
   const skipped = item.status === 'skipped';
 
@@ -95,6 +99,11 @@ export function PlanRow({ item }: { item: PlanItem }) {
               {sub}
             </Text>
           </View>
+          {mins ? (
+            <View className="rounded-pill bg-chip px-2 py-[3px]">
+              <Text className="font-body-semibold text-caption text-muted">{formatMins(mins)}</Text>
+            </View>
+          ) : null}
           {item.kind === 'system' && !done ? <ChevronRight size={18} color={p.textMuted} strokeWidth={ICON_STROKE} /> : null}
         </Pressable>
       </Row>

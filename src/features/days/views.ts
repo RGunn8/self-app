@@ -1,16 +1,19 @@
-// Derived, read-only win-the-day views over the snapshot.
+// Derived, read-only step-forward views over the snapshot.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { allTime, recentWeeks, recordOn, type ResolvedDay, resolveDays, weekRecord, winStreak } from '@/features/days/domain';
+import { rangeSteps, recentWeeks, recordOn, type ResolvedDay, resolveDays, stepTotals, suggestedSteps, weekSteps } from '@/features/days/domain';
+import type { IdentityStep } from '@/features/days/model';
 import { identityInputs } from '@/features/identities/views';
 import { dayPlan } from '@/features/planning/domain';
 import { planDataOf } from '@/features/planning/views';
+import { dayScore } from '@/features/progress/dayScore';
+import { dayDataOf } from '@/features/progress/views';
 import { type DayWin, weekWins } from '@/features/week/domain';
-import { addDays, daysBetween, today, weekStart } from '@/shared/lib/dates';
+import { addDays, daysBetween, monthStart, today, weekStart } from '@/shared/lib/dates';
 import { pointsOf, useData } from '@/shared/store/data';
 
-/** Every day with its win trackers resolved against what's been logged; recomputes as entries land. */
+/** Every day with its targets resolved against what's been logged; recomputes as entries land. */
 export function useResolvedDays(): ResolvedDay[] {
   const { days, dayGoals, metrics, pointsByMetric, day } = useData(
     useShallow((s) => ({ days: s.days, dayGoals: s.dayGoals, metrics: s.metrics, pointsByMetric: s.pointsByMetric, day: s.day })),
@@ -23,19 +26,41 @@ export function useDayRecord(day: string): ResolvedDay | null {
   return useMemo(() => recordOn(days, day) as ResolvedDay | null, [days, day]);
 }
 
-/** The week's record, the latest few weeks, the current streak and the all-time record. */
-export function useRecord(weekStartKey: string, weeks = 8) {
+/** The week's days and steps, the latest few weeks, this month's and all-time totals. */
+export function useSteps(weekStartKey: string, weeks = 8) {
   const days = useResolvedDays();
   const t = useData((s) => s.day);
   return useMemo(
     () => ({
-      week: weekRecord(days, weekStartKey, t),
+      week: weekSteps(days, weekStartKey, t),
       recent: recentWeeks(days, weekStart(t), t, weeks),
-      streak: winStreak(days, t),
-      allTime: allTime(days),
+      month: rangeSteps(days, monthStart(t), t),
+      allTime: stepTotals(days),
     }),
     [days, weekStartKey, t, weeks],
   );
+}
+
+const NO_STEPS: IdentityStep[] = [];
+
+/** A day's rating broken down by identity, in identity order. */
+export function useIdentitySteps(day: string): IdentityStep[] {
+  const rows = useData((s) => s.identitySteps);
+  const identities = useData((s) => s.identities);
+  return useMemo(() => {
+    const mine = rows.filter((r) => r.day === day);
+    if (mine.length === 0) return NO_STEPS;
+    const order = new Map(identities.map((i, n) => [i.id, n]));
+    return mine.sort((a, b) => (order.get(a.identityId) ?? 0) - (order.get(b.identityId) ?? 0));
+  }, [rows, identities, day]);
+}
+
+/** Where a day's rating starts: its day score (even with the ring hidden), raised by the targets it hit. */
+export function useSuggestedSteps(day: string): number {
+  const data = useData(useShallow(dayDataOf));
+  const planning = useData((s) => s.settings.planningEnabled);
+  const record = useDayRecord(day);
+  return useMemo(() => suggestedSteps(dayScore(day, data, planning), record?.goals ?? []), [day, data, planning, record]);
 }
 
 export interface DayEvidence {

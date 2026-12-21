@@ -1,6 +1,5 @@
 // Demo data matching the spec's wireframes (Maya: Runner, Present parent, Writer, Financially steady, Musician).
 // Built on the server in one mutation (convex/demo.ts); server code imports this, so it stays pure.
-import type { DayRecord } from '@/features/days/model';
 import type { Metric } from '@/features/metrics/model';
 import type { Plan } from '@/features/planning/model';
 import type { Row, Tables } from '@/shared/db/ops';
@@ -18,6 +17,41 @@ function rng(seed: number) {
   };
 }
 
+/** What the app sends the server to seed the demo; from these both sides build identical rows. */
+export interface DemoArgs {
+  /** YYYY-MM-DD in the person's timezone. */
+  today: string;
+  utcOffsetMinutes: number;
+  now: number;
+  /** Ids are drawn from this, so the app can show the rows before the server has written them. */
+  seed: string;
+}
+
+/** Deterministic v4-shaped ids from a seed string. */
+export function seededUuid(seed: string): () => string {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619) >>> 0;
+  const next = rng(h);
+  const hex = (n: number) => Array.from({ length: n }, () => Math.floor(next() * 16).toString(16)).join('');
+  return () => `${hex(8)}-${hex(4)}-4${hex(3)}-${'89ab'[Math.floor(next() * 4)]}${hex(3)}-${hex(12)}`;
+}
+
+export function demoClock({ today, utcOffsetMinutes, now, seed }: DemoArgs): DemoClock {
+  return {
+    today,
+    // Local midnight of a day key, in epoch ms: UTC midnight shifted by the person's offset.
+    dayStart: (day) => {
+      const [y, m, d] = day.split('-').map(Number);
+      return Date.UTC(y, m - 1, d) + utcOffsetMinutes * 60_000;
+    },
+    now,
+    uuid: seededUuid(seed),
+  };
+}
+
+/** Maya's name, and onboarding already done. */
+export const demoSettings = (now: number) => ({ onboardedAt: now, userName: 'Maya', updatedAt: now });
+
 /** What the demo needs from where it runs: the person's today, their local midnight, and ids. */
 export interface DemoClock {
   /** YYYY-MM-DD in the person's timezone. */
@@ -30,7 +64,7 @@ export interface DemoClock {
 
 /**
  * Every row of Maya's demo account: 460 days of entries, systems, plans and two weeks of
- * win-the-day history, ending on `clock.today`. Pure, so the server can build it in one go.
+ * step-forward history, ending on `clock.today`. Pure, so the server can build it in one go.
  */
 export function buildDemo(clock: DemoClock): Tables {
   const out: Tables = {};
@@ -172,24 +206,26 @@ export function buildDemo(clock: DemoClock): Tables {
   intention(end, null, 'writer', 'Draft the opening scene', 'planned', { key: 'words', amount: 500 });
   intention(addDays(end, 1), '17:30', 'parent', 'Pick Leo up and go to the park');
 
-  // Win the day: the last two weeks of intentions and reviews, mostly won, today just started.
-  const dayPlans: [number, string, string | null, DayRecord['result'], string | null][] = [
-    [-13, 'Run before work, no snooze', 'runner', 'won', 'Kit laid out the night before made it easy.'],
-    [-12, 'Phone in the kitchen by 8', 'parent', 'won', null],
-    [-11, 'Write 500 words before email', 'writer', 'lost', 'Opened Slack first. Notebook on the desk tomorrow.'],
-    [-10, 'Long run and an early night', 'runner', 'won', 'Felt strong on the hills.'],
-    [-9, 'Park with Leo, no phone', 'parent', 'won', null],
+  // Step forward: the last two weeks of intentions and ratings, some broken down by identity,
+  // with one slow day and one rest day; today just started.
+  type DemoDay = [number, string, string | null, number | null, string | null, Record<string, number>?];
+  const dayPlans: DemoDay[] = [
+    [-13, 'Run before work, no snooze', 'runner', 7, 'Kit laid out the night before made it easy.', { runner: 8 }],
+    [-12, 'Phone in the kitchen by 8', 'parent', 6, null, { parent: 6 }],
+    [-11, 'Write 500 words before email', 'writer', 2, 'Opened Slack first. Notebook on the desk tomorrow.', { writer: 1 }],
+    [-10, 'Long run and an early night', 'runner', 8, 'Felt strong on the hills.', { runner: 9, parent: 4 }],
+    [-9, 'Park with Leo, no phone', 'parent', 7, null, { parent: 8 }],
     [-8, 'Budget check-in', 'financial', null, null],
-    [-7, 'Get the week planned', null, 'won', 'Planned all seven days in 15 minutes.'],
-    [-6, 'Strength circuit at 7', 'runner', 'won', null],
-    [-5, 'Finish the chapter 3 draft', 'writer', 'won', 'Done by lunch!'],
-    [-4, 'Run, then dinner with Leo', 'parent', 'lost', 'Work ran late. Moving the run to mornings.'],
-    [-3, 'Bike ride with Leo', 'parent', 'won', 'Best afternoon in weeks.'],
-    [-2, 'Practise guitar 20 minutes', 'musician', 'won', null],
+    [-7, 'Get the week planned', null, 6, 'Planned all seven days in 15 minutes.'],
+    [-6, 'Strength circuit at 7', 'runner', 5, null, { runner: 6 }],
+    [-5, 'Finish the chapter 3 draft', 'writer', 9, 'Done by lunch!', { writer: 10 }],
+    [-4, 'Run, then dinner with Leo', 'parent', 0, 'Work ran late. A rest day; moving the run to mornings.'],
+    [-3, 'Bike ride with Leo', 'parent', 8, 'Best afternoon in weeks.', { parent: 9, runner: 5 }],
+    [-2, 'Practise guitar 20 minutes', 'musician', 6, null, { musician: 7 }],
     [-1, 'Outline chapter 4', 'writer', null, null],
     [0, 'Call mom and write the opening scene', 'writer', null, null],
   ];
-  for (const [offset, intention, who, result, reflection] of dayPlans) {
+  for (const [offset, intention, who, steps, reflection, moved] of dayPlans) {
     const day = addDays(end, offset);
     const at = (hour: number) => clock.dayStart(day) + hour * 3600_000;
     ins('days', {
@@ -198,12 +234,13 @@ export function buildDemo(clock: DemoClock): Tables {
       intention,
       focusIdentityId: who ? ids[who] : null,
       startedAt: at(7),
-      result,
+      steps,
       reflection,
-      reviewedAt: result ? at(21) : null,
+      reviewedAt: steps !== null ? at(21) : null,
     });
+    for (const [key, n] of Object.entries(moved ?? {})) ins('identity_steps', { ...base(), day, identityId: ids[key], steps: n });
   }
-  // Today is won by trackers: the Today card shows them filling in as Maya logs.
+  // Today has trackers as targets: the Today card shows them filling in as Maya logs.
   [['words', 500], ['leo', 1]].forEach(([key, target], position) => ins('day_goals', { ...base(), day: end, metricId: mid[key], target, position }));
 
   return out;

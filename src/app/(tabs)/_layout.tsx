@@ -19,22 +19,23 @@ export default function TabLayout() {
       tintColor={p.text}
       iconColor={p.textMuted}
       labelStyle={{ fontFamily: 'Figtree_600SemiBold', fontSize: 11 }}>
-      {/* Today is home: win the day and, with planning on, the day's plan. */}
+      {/* Today: what you planned and logged, grouped so the day is readable at a glance. */}
       <NativeTabs.Trigger name="index" contentStyle={content}>
-        <NativeTabs.Trigger.Icon sf="sun.max" md="wb_sunny" />
+        <NativeTabs.Trigger.Icon sf="house" md="home" />
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
+      {/* Align: intended vs actual, so drift is visible. */}
+      <NativeTabs.Trigger name="align" contentStyle={content}>
+        <NativeTabs.Trigger.Icon sf="chart.bar" md="bar_chart" />
+        <NativeTabs.Trigger.Label>Align</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="systems" contentStyle={content}>
+        <NativeTabs.Trigger.Icon sf="arrow.triangle.2.circlepath" md="sync" />
+        <NativeTabs.Trigger.Label>Systems</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="identities" contentStyle={content}>
-        <NativeTabs.Trigger.Icon sf="person" md="person" />
-        <NativeTabs.Trigger.Label>Identities</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="balance" contentStyle={content}>
-        <NativeTabs.Trigger.Icon sf="scalemass" md="balance" />
-        <NativeTabs.Trigger.Label>Balance</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="progress" contentStyle={content}>
-        <NativeTabs.Trigger.Icon sf="chart.line.uptrend.xyaxis" md="trending_up" />
-        <NativeTabs.Trigger.Label>Progress</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="person.crop.circle" md="person" />
+        <NativeTabs.Trigger.Label>Areas</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
