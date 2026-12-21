@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Database, X } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
 import { ProTeaser } from '@/features/billing/components/ProTeaser';
@@ -13,29 +14,42 @@ import { pausedLabel } from '@/features/identities/components/IdentityCard';
 import { formatDelta, scoreOf } from '@/features/identities/domain';
 import { type IdentityView, identityInputs, useIdentityViews } from '@/features/identities/views';
 import { clearDismissed, dismissInsight, insightKey, undismissInsight, useDismissed } from '@/features/insights/dismissed';
-import { intendedVsActual, overallAlignment, weekHonesty } from '@/features/insights/align';
+import { groupAlignRows, intendedVsActual, overallAlignment, uniqueAlignRows, weekHonesty } from '@/features/insights/align';
 import { computeInsights, earlyObservations, type Insight, INSIGHTS_MIN_DAYS } from '@/features/insights/domain';
 import { plansKept } from '@/features/planning/domain';
 import { usePlanData } from '@/features/planning/views';
+import { returnRate } from '@/features/systems/domain';
+import { recoveryDataOf } from '@/features/systems/views';
 import { APP_STEPS, UnlockPath } from '@/features/progress/components/UnlockPath';
-import { appUnlockPath } from '@/features/progress/domain';
+import { appUnlockPath, votesList, weeklyVotes } from '@/features/progress/domain';
 import { milestones } from '@/features/progress/milestones';
 import { BalanceList } from '@/features/balance/components/BalanceList';
+import { logDataOf } from '@/features/progress/views';
 import { Bar, Sparkline } from '@/shared/components/charts';
+import { Pager } from '@/shared/components/Pager';
 import { toast } from '@/shared/components/toast';
-import { Avatar, Card, Chip, HeaderAction, ICON_STROKE, Overline, Pill, Row, Screen, SectionTitle } from '@/shared/components/ui';
+import { Avatar, Card, Chip, HeaderAction, ICON_STROKE, Overline, Pill, Row, SectionTitle } from '@/shared/components/ui';
 import { fmt, monthStart, weekStart } from '@/shared/lib/dates';
 import { pointsOf, useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
 /** The week so far in a sentence, with the numbers behind it as chips. */
 function ThisWeek() {
-  const t = useData((s) => s.day);
-  const planning = useData((s) => s.settings.planningEnabled);
+  const s = useData();
+  const t = s.day;
+  const planning = s.settings.planningEnabled;
   const data = usePlanData();
   const { week } = useSteps(weekStart(t), 1);
   const { kept, total } = useMemo(() => plansKept(weekStart(t), t, data), [t, data]);
   const sessions = data.completions.filter((c) => c.date >= weekStart(t) && c.date <= t).length;
+  const recovery = recoveryDataOf(s);
+  const returns = data.systems.reduce(
+    (acc, system) => {
+      const stats = returnRate(system, recovery, t, 7);
+      return { returns: acc.returns + stats.returns, misses: acc.misses + stats.misses };
+    },
+    { returns: 0, misses: 0 },
+  );
   const summary =
     planning && total > 0
       ? `You’ve kept ${kept} of ${total} ${total === 1 ? 'plan' : 'plans'} so far${week.total ? `, and moved ${formatSteps(week.total)} forward` : ''}.`
@@ -46,11 +60,11 @@ function ThisWeek() {
     planning && total > 0 ? `${kept} of ${total} plans kept` : null,
     week.rated ? `${formatSteps(week.total)} forward` : null,
     sessions ? `${sessions} system ${sessions === 1 ? 'session' : 'sessions'}` : null,
+    returns.misses ? `Returned after ${returns.returns} of ${returns.misses} misses` : null,
   ].filter((c): c is string => c !== null);
   return (
-    <Card className="gap-2.5 p-[18px]">
-      <Overline>This week so far</Overline>
-      <Text className="font-heading text-heading-card text-ink">{summary}</Text>
+    <View className="gap-2">
+      <Text className="font-body text-body-sm text-muted">{summary}</Text>
       {chips.length ? (
         <Row className="flex-wrap">
           {chips.map((c) => (
@@ -58,7 +72,7 @@ function ThisWeek() {
           ))}
         </Row>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
@@ -131,50 +145,6 @@ function waitingFor(view: Pick<IdentityView, 'alignment' | 'links' | 'pause'>): 
     default:
       return view.links.length ? 'Log one of its trackers to score it' : 'Add a tracker to score it';
   }
-}
-
-function IdentityTrends() {
-  const p = useTheme();
-  const views = useIdentityViews();
-  if (views.length === 0) return null;
-  return (
-    <View className="gap-3">
-      <SectionTitle title="Your identities" caption="How each lines up over the last four weeks, and the trend behind it." />
-      <Card className="gap-1 p-2">
-        {views.map((v) => {
-          const acc = accentFor(p, v.identity.accent);
-          const score = scoreOf(v.alignment);
-          const up = v.delta !== null && v.delta > 0;
-          return (
-            <Pressable
-              key={v.identity.id}
-              onPress={() => router.push(`/identity/${v.identity.id}`)}
-              accessibilityRole="button"
-              className="flex-row items-center gap-3 rounded-md px-2 py-2.5 active:bg-chip">
-              <Avatar marker={v.identity.marker} tint={acc.tint} size={36} />
-              <View className="flex-1 gap-0.5">
-                <Text numberOfLines={1} className="font-body-bold text-[15px] text-ink">
-                  {v.identity.name}
-                </Text>
-                <Text numberOfLines={1} className="font-body text-caption text-muted">
-                  {waitingFor(v) ?? v.headline?.metric.name ?? 'No trackers yet'}
-                </Text>
-              </View>
-              {v.headline ? <Sparkline values={v.headline.spark} color={acc.base} width={72} height={28} /> : null}
-              <View className="w-14 items-end">
-                <Text className="font-body-bold text-label text-ink">{score !== null ? `${score}%` : '–'}</Text>
-                {v.delta !== null ? (
-                  <Text className="font-body-semibold text-caption" style={{ color: up ? p.positive : p.textMuted }}>
-                    {formatDelta(v.delta)}
-                  </Text>
-                ) : null}
-              </View>
-            </Pressable>
-          );
-        })}
-      </Card>
-    </View>
-  );
 }
 
 /** While the first data builds up: what unlocks next, and when. Gone once it has all arrived. */
@@ -316,43 +286,52 @@ function Milestones() {
   );
 }
 
-/** Intended vs actual: where each tracker stands, then the week's patterns and identity trends. */
-function IntendedActual() {
+function TrackerRows({ rows }: { rows: ReturnType<typeof intendedVsActual> }) {
   const p = useTheme();
+  const identities = useData((s) => s.identities);
+  return (
+    <Card className="gap-4">
+      {rows.map((r) => {
+        const acc = accentFor(p, identities.find((i) => i.id === r.identityId)?.accent);
+        return (
+          <Pressable key={`${r.identityId}:${r.metric.id}`} onPress={() => router.push({ pathname: '/metric/[id]', params: { id: r.metric.id } })} accessibilityRole="button" className="gap-1.5">
+            <View className="gap-0.5">
+              <Text numberOfLines={1} className="font-body-bold text-[15px] text-ink">
+                {r.metric.name}
+              </Text>
+              <Text className="font-body-semibold text-caption text-muted">
+                {r.actual} / {r.intended}
+              </Text>
+            </View>
+            <Bar ratio={Math.min(1, r.ratio)} color={r.behind ? p.neutral[500] : acc.base} track={p.chip} thickness={8} label={`${r.metric.name}: ${r.actual} of ${r.intended}`} />
+          </Pressable>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** Overview: trackers grouped by identity, then the week's patterns. */
+function OverviewPage() {
   const s = useData();
   const views = useIdentityViews();
   const rows = intendedVsActual(s.metrics, s.links, s.identities, (id) => pointsOf(s, id), s.day);
-  const aligned = overallAlignment(views);
-  const honesty = weekHonesty(rows, aligned);
-  if (rows.length === 0) return null;
+  const groups = groupAlignRows(rows, views.map((v) => v.identity.id));
+  const honesty = weekHonesty(uniqueAlignRows(rows), overallAlignment(views));
+  const pro = usePro();
   return (
-    <View className="gap-3">
-      <Card className="gap-2 p-[18px]">
-        <Overline>Alignment</Overline>
-        <Text className="font-heading text-metric-xl text-ink">{aligned !== null ? `${aligned}%` : '–'}</Text>
-        <Text className="font-body text-body-sm text-muted">
-          {aligned !== null ? 'How the last four weeks line up with who you’re becoming. A mirror, not a grade.' : 'Log for a week and the first score appears.'}
-        </Text>
-      </Card>
-      <SectionTitle title="Intended vs actual" caption="Each tracker’s aim for its period, against what you logged." />
-      <Card className="gap-4">
-        {rows.map((r) => {
-          const acc = accentFor(p, s.identities.find((i) => i.name === r.identityName)?.accent);
-          return (
-            <Pressable key={r.metric.id} onPress={() => router.push({ pathname: '/metric/[id]', params: { id: r.metric.id } })} accessibilityRole="button" className="gap-1.5">
-              <Row className="justify-between gap-2">
-                <Text numberOfLines={1} className="flex-1 font-body-bold text-[15px] text-ink">
-                  {r.metric.name}
-                </Text>
-                <Text className="font-body-semibold text-caption text-ink">
-                  {r.actual} / {r.intended}
-                </Text>
-              </Row>
-              <Bar ratio={Math.min(1, r.ratio)} color={r.behind ? p.neutral[500] : acc.base} track={p.chip} thickness={8} label={`${r.metric.name}: ${r.actual} of ${r.intended}`} />
-            </Pressable>
-          );
-        })}
-      </Card>
+    <>
+      {groups.length ? (
+        <View className="gap-3">
+          <SectionTitle title="Intended vs actual" caption="Each identity’s trackers, aim against what you logged." />
+          {groups.map((g) => (
+            <View key={g.identityId} className="gap-2">
+              <Text className="font-body-bold text-overline uppercase text-muted">{g.identityName}</Text>
+              <TrackerRows rows={g.rows} />
+            </View>
+          ))}
+        </View>
+      ) : null}
       {honesty.oneChange ? (
         <Card className="gap-2">
           <Overline>One change</Overline>
@@ -360,21 +339,6 @@ function IntendedActual() {
         </Card>
       ) : null}
       <HeaderAction label="See last week" onPress={() => router.push('/week/latest')} />
-    </View>
-  );
-}
-
-/** Align: intended vs actual, then patterns, steps, trends and where wins went. */
-export default function InsightsScreen() {
-  const pro = usePro();
-  return (
-    <Screen contentContainerClassName="pt-3" bottomInset={80}>
-      <View className="gap-2">
-        <Text className="font-body text-body-sm text-muted">What you meant to do, against what you did</Text>
-        <Text className="font-heading text-display-lg text-ink">Align</Text>
-      </View>
-      <ThisWeek />
-      <IntendedActual />
       <GettingStarted />
       {pro ? (
         <WorthALook />
@@ -382,13 +346,79 @@ export default function InsightsScreen() {
         <ProTeaser feature="insights" title="What helps, and your milestones" body="See the patterns behind your best weeks, like what you do more of when you sleep well, and every milestone you reach." />
       )}
       <StepsCard />
-      <IdentityTrends />
       <View className="gap-3">
-        <SectionTitle title="Where your wins went" caption="Each identity’s last four weeks, side by side and never added up." />
+        <SectionTitle title="Where your wins went" caption="Each identity’s last four weeks, side by side." />
         <BalanceList />
       </View>
       {pro ? <Milestones /> : null}
-      <Text className="font-body text-caption text-muted">Align comes from your plans, systems, steps and trackers.</Text>
-    </Screen>
+    </>
+  );
+}
+
+/** One identity’s alignment: score, trend, trackers, and this week’s votes. */
+function IdentityAlignPage({ view }: { view: IdentityView }) {
+  const p = useTheme();
+  const s = useData();
+  const logData = useData(useShallow(logDataOf));
+  const acc = accentFor(p, view.identity.accent);
+  const score = scoreOf(view.alignment);
+  const up = view.delta !== null && view.delta > 0;
+  const rows = intendedVsActual(s.metrics, s.links, s.identities, (id) => pointsOf(s, id), s.day).filter((r) => r.identityId === view.identity.id);
+  const weeks = weeklyVotes(votesList(view.identity.id, logData, view.identity.restartedAt), s.day);
+  const wins = weeks[weeks.length - 1] ?? 0;
+  return (
+    <>
+      <Card onPress={() => router.push(`/identity/${view.identity.id}`)} className="gap-3">
+        <Row className="gap-3">
+          <Avatar marker={view.identity.marker} tint={acc.tint} size={44} />
+          <View className="flex-1">
+            <Text className="font-heading text-heading-card text-ink">{view.identity.name}</Text>
+            <Text className="font-body text-caption text-muted">{waitingFor(view) ?? view.headline?.metric.name ?? 'No trackers yet'}</Text>
+          </View>
+          <View className="items-end">
+            <Text className="font-heading text-metric-xl text-ink">{score !== null ? `${score}%` : '–'}</Text>
+            {view.delta !== null ? (
+              <Text className="font-body-semibold text-caption" style={{ color: up ? p.positive : p.textMuted }}>
+                {formatDelta(view.delta)}
+              </Text>
+            ) : null}
+          </View>
+        </Row>
+        {view.headline ? <Sparkline values={view.headline.spark} color={acc.base} width={220} height={36} /> : null}
+        <Text className="font-body text-caption text-muted">
+          {wins} {wins === 1 ? 'win' : 'wins'} this week
+        </Text>
+      </Card>
+      {rows.length ? <TrackerRows rows={rows} /> : <Text className="font-body text-body-sm text-muted">Add a tracker to see intended vs actual.</Text>}
+    </>
+  );
+}
+
+/** Align: a short header, then swipe between the overview and each identity. */
+export default function InsightsScreen() {
+  const insets = useSafeAreaInsets();
+  const views = useIdentityViews();
+  const aligned = overallAlignment(views);
+  const pages = [
+    { key: 'overview', label: 'Overview', children: <OverviewPage /> },
+    ...views.map((view) => ({ key: view.identity.id, label: view.identity.name, children: <IdentityAlignPage view={view} /> })),
+  ];
+  return (
+    <View className="flex-1 bg-bg" style={{ paddingTop: insets.top, paddingBottom: 80 }}>
+      <View className="gap-3 px-gutter pb-2 pt-3">
+        <View className="gap-1">
+          <Text className="font-body text-body-sm text-muted">Swipe to see each identity</Text>
+          <Text className="font-heading text-display-lg text-ink">Align</Text>
+        </View>
+        <Row className="items-end justify-between">
+          <View>
+            <Overline>Alignment</Overline>
+            <Text className="font-heading text-metric-xl text-ink">{aligned !== null ? `${aligned}%` : '–'}</Text>
+          </View>
+        </Row>
+        <ThisWeek />
+      </View>
+      <Pager pages={pages} />
+    </View>
   );
 }

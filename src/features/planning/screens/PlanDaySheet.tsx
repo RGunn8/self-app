@@ -13,10 +13,8 @@ import { dayPlan, formatTime, fromYesterday, suggestionsFor } from '@/features/p
 import { offerRemindersOnce } from '@/features/planning/reminders';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
+import { formatMins } from '@/features/planning/mins';
 import { cadenceLabel } from '@/features/systems/domain';
-import { formatMins, leftOver, someday, tasksOn } from '@/features/tasks/domain';
-import { tasksRepo } from '@/features/tasks/repo';
-import { useTasks } from '@/features/tasks/store';
 import { Button, Chip, Field, HeaderAction, ICON_STROKE, Input, KEYBOARD_OFFSET, Overline, Pill, Row, StepHeader } from '@/shared/components/ui';
 import { addDays, fmt, today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
@@ -43,7 +41,7 @@ function Tick({ on, color }: { on: boolean; color: string }) {
 
 /**
  * Plan a day in three steps: how many hours it has, pick what matters (what's left from yesterday, system sessions, an
- * intention, tasks from your list), then look the day over before it starts.
+ * intention), then look the day over before it starts.
  */
 export default function PlanDaySheet() {
   const { day } = useLocalSearchParams<{ day: string }>();
@@ -67,11 +65,6 @@ export default function PlanDaySheet() {
   // Sessions picked from the suggestions, with their times.
   const [picked, setPicked] = useState<Record<string, string | null>>({});
   const [carried, setCarried] = useState<string[]>([]);
-  // Tasks pulled onto this day: from Someday, and unfinished ones from earlier days.
-  const allTasks = useTasks();
-  const onDay = useMemo(() => tasksOn(allTasks, day), [allTasks, day]);
-  const pool = useMemo(() => [...(day === today() ? leftOver(allTasks, day) : []), ...someday(allTasks)], [allTasks, day]);
-  const [pulled, setPulled] = useState<string[]>([]);
   // A new intention.
   const [title, setTitle] = useState('');
   const [identityId, setIdentityId] = useState<string | null>(identities.length === 1 ? identities[0].id : null);
@@ -88,7 +81,7 @@ export default function PlanDaySheet() {
   const intentionReady = title.trim() !== '' && identityId !== null && (!metric || (amount.trim() !== '' && Number.isFinite(amountValue) && amountValue >= 0));
   const intentionStarted = title.trim() !== '';
   const pickedIds = Object.keys(picked);
-  const adding = pickedIds.length + carried.length + pulled.length + (intentionReady ? 1 : 0);
+  const adding = pickedIds.length + carried.length + (intentionReady ? 1 : 0);
 
   // The day as it will stand: what's already planned plus what's picked here, timed first.
   const rows = [
@@ -100,8 +93,6 @@ export default function PlanDaySheet() {
       .filter((s) => s.system.id in picked)
       .map((s) => ({ key: s.system.id, title: s.system.name, time: picked[s.system.id], identityIds: s.identityIds, isNew: true, done: false, kind: 'system' as const, mins: systemMins(s.system.id) })),
     ...(intentionReady ? [{ key: 'intention', title: title.trim(), time, identityIds: [identityId!], isNew: true, done: false, kind: 'intention' as const, mins: null }] : []),
-    ...onDay.map((x) => ({ key: x.id, title: x.title, time: x.time, identityIds: x.identityIds, isNew: false, done: x.status === 'done', kind: 'task' as const, mins: x.mins })),
-    ...pool.filter((x) => pulled.includes(x.id)).map((x) => ({ key: x.id, title: x.title, time: null, identityIds: x.identityIds, isNew: true, done: false, kind: 'task' as const, mins: x.mins })),
   ].sort((a, b) => (a.time && b.time ? (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) : a.time ? -1 : b.time ? 1 : 0));
   const total = rows.length;
   // Each identity's share of the day, by how many of its plans are on it.
@@ -120,13 +111,11 @@ export default function PlanDaySheet() {
       else next[systemId] = t;
       return next;
     });
-  const togglePull = (id: string) => setPulled((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const toggleCarry = (id: string) => setCarried((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
   const save = () => {
     if (hours !== savedHours) setDayHours(day, hours === defaultHours ? null : hours);
     for (const id of carried) plansRepo.moveTo(id, day);
-    for (const id of pulled) tasksRepo.setDay(id, day);
     for (const id of pickedIds) plansRepo.addSession(id, day, picked[id]);
     if (intentionReady) {
       plansRepo.addIntention({ day, time, identityId: identityId!, title, metricId: metric?.id ?? null, amount: metric ? amountValue : null });
@@ -292,36 +281,6 @@ export default function PlanDaySheet() {
                 <Text className="font-body text-caption text-muted">How you want to show up, as something you can do {dayName(day)}. It counts as a vote for that identity.</Text>
               )}
             </View>
-
-            {pool.length ? (
-              <View className="gap-2">
-                <Overline>From your list</Overline>
-                {pool.map((x) => {
-                  const on = pulled.includes(x.id);
-                  return (
-                    <Pressable
-                      key={x.id}
-                      onPress={() => togglePull(x.id)}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      className="flex-row items-center gap-3 rounded-md bg-card px-4 py-3">
-                      <Tick on={on} color={colorOf(x.identityIds[0])} />
-                      <View className="flex-1">
-                        <Text className="font-body-bold text-[15px] text-ink">{x.title}</Text>
-                        <Text numberOfLines={1} className="font-body text-caption text-muted">
-                          {[x.day ? 'Left over' : 'Someday', ...x.identityIds.map((id) => identities.find((i) => i.id === id)?.name)].filter(Boolean).join(' · ')}
-                        </Text>
-                      </View>
-                      {x.mins !== null ? (
-                        <View className="rounded-pill bg-chip px-2 py-[3px]">
-                          <Text className="font-body-semibold text-caption text-muted">{formatMins(x.mins)}</Text>
-                        </View>
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
 
             {total > 0 ? meter : null}
             {focus.length ? (

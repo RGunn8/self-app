@@ -10,8 +10,7 @@ import { offerRemindersOnce } from '@/features/planning/reminders';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
 import { cadenceLabel } from '@/features/systems/domain';
-import { formatMins, tasksOn } from '@/features/tasks/domain';
-import { useTasks } from '@/features/tasks/store';
+import { formatMins } from '@/features/planning/mins';
 import { Button, Card, ICON_STROKE, Overline, Row, Screen, StepHeader } from '@/shared/components/ui';
 import { addDays, diffDays, fmt, parseDay, today, WEEKDAY_INITIALS, weekStart as mondayOf } from '@/shared/lib/dates';
 import { accentFor, useTheme } from '@/shared/theme';
@@ -33,7 +32,6 @@ export default function PlanWeekScreen() {
   const t = today();
   const hours = useDefaultHours();
   const systemMins = useSystemMins();
-  const allTasks = useTasks();
   const cap = hours * 60;
   const [step, setStep] = useState(0);
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
@@ -75,7 +73,7 @@ export default function PlanWeekScreen() {
   const off = Math.round(diffDays(ws, mondayOf(t)) / 7);
   const label = off === 0 ? 'This week' : off === 1 ? 'Next week' : `Week of ${fmt.short(ws)}`;
   const targetOf = (sys: (typeof systems)[number]) => (sys.frequency === 'daily' ? 7 : sys.timesPerWeek);
-  // What each day holds: the sessions placed here, plus the intentions and tasks already on that day.
+  // What each day holds: the sessions placed here, plus the intentions already on that day.
   const week = days.map((day, i) => {
     const sessions = systems
       .filter((sys) => (drafts[sys.id]?.days.includes(i) ?? false) || isDone(sys.id, day))
@@ -85,8 +83,7 @@ export default function PlanWeekScreen() {
       .map((x) => planItem(x, data))
       .filter((x) => x !== null)
       .map((x) => ({ key: x.plan.id, title: x.title, time: x.time, mins: null as number | null }));
-    const tasks = tasksOn(allTasks, day).map((x) => ({ key: x.id, title: x.title, time: x.time, mins: x.mins }));
-    const items = [...sessions, ...intentions, ...tasks];
+    const items = [...sessions, ...intentions];
     return { day, i, items, mins: items.reduce((sum, x) => sum + (x.mins ?? 0), 0) };
   });
   const most = Math.max(cap, ...week.map((d) => d.mins));
@@ -119,7 +116,7 @@ export default function PlanWeekScreen() {
                   );
                 })}
               </Row>
-              <Text className="font-body text-caption text-muted">Tasks already on a day are counted · a day holds {hours}h</Text>
+              <Text className="font-body text-caption text-muted">Plans already on a day are counted · a day holds {hours}h</Text>
             </View>
           ) : null}
 

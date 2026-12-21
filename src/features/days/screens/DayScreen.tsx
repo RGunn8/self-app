@@ -6,16 +6,13 @@ import { Pressable, Text, View } from 'react-native';
 import { GoalList } from '@/features/days/components/GoalList';
 import { formatSteps, statusOf, trackersLocked } from '@/features/days/domain';
 import { useDayEvidence, useDayRecord, useIdentitySteps } from '@/features/days/views';
+import { TrackSection, useTrackRows } from '@/features/metrics/components/TrackSection';
 import { dayLoad } from '@/features/planning/budget';
 import { budgetItems, useDayHours, useSystemMins } from '@/features/planning/budgetStore';
 import { BudgetMeter } from '@/features/planning/components/BudgetMeter';
-import { dayPlan, formatTime, moveOne } from '@/features/planning/domain';
+import { claimedMetricIds, dayLayoutOf, formatTime, groupDayPlans, metricIdsForPlan, moveOne, orderedDayPlan } from '@/features/planning/domain';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
-import { newTask } from '@/features/tasks/actions';
-import { TaskRow } from '@/features/tasks/components/TaskRow';
-import { tasksOn } from '@/features/tasks/domain';
-import { useTasks } from '@/features/tasks/store';
 import { Avatar, Button, Card, HeaderAction, ICON_STROKE, NavHeader, Overline, Pill, Row, Screen } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
 import { addDays, clockTime, fmt, parseDay } from '@/shared/lib/dates';
@@ -63,17 +60,24 @@ export default function DayScreen() {
   const t = useData((s) => s.day);
   const lockTime = useData((s) => s.settings.planLockTime ?? null);
   const planning = useData((s) => s.settings.planningEnabled);
+  const layout = dayLayoutOf(useData((s) => s.settings.dayLayout));
+  const custom = useData((s) => s.settings.daySections ?? null);
   const identities = useData((s) => s.identities);
+  const steps = useData((s) => s.steps);
+  const metrics = useData((s) => s.metrics);
   const record = useDayRecord(day);
   const evidence = useDayEvidence(day);
   const moved = useIdentitySteps(day);
   const planData = usePlanData();
-  const items = useMemo(() => dayPlan(day, planData), [day, planData]);
-  const allTasks = useTasks();
-  const tasks = useMemo(() => tasksOn(allTasks, day), [allTasks, day]);
+  const items = useMemo(() => orderedDayPlan(day, planData, layout), [day, planData, layout]);
   const systemMins = useSystemMins();
   const hours = useDayHours(day);
-  const load = dayLoad(budgetItems(items, tasks, systemMins));
+  const load = dayLoad(budgetItems(items, systemMins));
+  const live = identities.filter((i) => i.archivedAt === null);
+  const grouped = groupDayPlans(items, layout, live, custom);
+  const trackRows = useTrackRows();
+  const claimed = claimedMetricIds(items, steps);
+  const leftoverToday = day === t && trackRows.some((r) => !claimed.has(r.m.id));
 
   const status = statusOf(record, day, t);
   const isPast = day < t;
@@ -84,11 +88,11 @@ export default function DayScreen() {
   const hasPlan = !!record?.intention || goals.length > 0;
   const colorOf = (id: string | undefined) => accentFor(p, identities.find((i) => i.id === id)?.accent).base;
   const counted = items.filter((i) => i.status !== 'skipped');
-  // Plans with a time follow the clock; the anytime ones can be put in any order.
+  // A list can be put in any order. Other layouts keep timed plans on the clock and reorder anytime ones.
   const [reordering, setReordering] = useState(false);
-  const anytime = items.filter((i) => !i.time).map((i) => i.plan.id);
-  const canReorder = !isPast && anytime.length > 1;
-  const move = (id: string, dir: -1 | 1) => plansRepo.reorder(moveOne(anytime, id, dir));
+  const reorderIds = layout === 'list' ? items.filter((i) => i.status !== 'skipped').map((i) => i.plan.id) : items.filter((i) => !i.time).map((i) => i.plan.id);
+  const canReorder = !isPast && reorderIds.length > 1;
+  const move = (id: string, dir: -1 | 1) => plansRepo.reorder(moveOne(reorderIds, id, dir));
 
   const arrow = (dir: -1 | 1) => {
     const Icon = dir === -1 ? ChevronLeft : ChevronRight;
@@ -109,7 +113,7 @@ export default function DayScreen() {
           <StatusPill p={p} status={status} steps={record?.steps ?? null} />
         </Row>
         <Text className="font-heading text-display-lg text-ink">{fmt.dayName(parseDay(day).getDay())}</Text>
-        {planning && counted.length + tasks.length ? (
+        {planning && counted.length ? (
           <View className="pt-1">
             <BudgetMeter load={load} hours={hours} note={isPast && evidence.planned ? `${evidence.kept} of ${evidence.planned} plans kept` : undefined} />
           </View>
@@ -158,49 +162,81 @@ export default function DayScreen() {
             <Overline>Plans</Overline>
             {canReorder ? <HeaderAction label={reordering ? 'Done' : 'Reorder'} bold={reordering} onPress={() => setReordering(!reordering)} /> : null}
           </Row>
-          {reordering && canReorder ? <Text className="font-body text-caption text-muted">Plans with a time stay in time order. Move the anytime ones.</Text> : null}
-          {items.map((i) => {
-            const done = i.status === 'done';
-            const missed = i.status === 'skipped' || (isPast && i.status === 'planned');
-            const color = colorOf(i.identityIds[0]);
-            const who = i.identityIds.map((id) => identities.find((x) => x.id === id)?.name).filter(Boolean).join(' · ');
-            const at = anytime.indexOf(i.plan.id);
-            const movable = reordering && canReorder && at >= 0;
-            return (
-              <Pressable
-                key={i.plan.id}
-                onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: i.plan.id } })}
-                disabled={isPast || done || (reordering && canReorder)}
-                accessibilityRole="button"
-                accessibilityHint={isPast || done ? undefined : 'Change time or day'}
-                className="flex-row items-center gap-3 rounded-md bg-card px-4 py-3"
-                style={missed ? { opacity: 0.6 } : null}>
-                <View className="h-7 w-7 items-center justify-center rounded-full border-2" style={{ borderColor: color, backgroundColor: done ? color : 'transparent' }}>
-                  {done ? <Check size={16} color={p.onAccent} strokeWidth={ICON_STROKE} /> : missed ? <Minus size={14} color={p.textMuted} strokeWidth={3} /> : null}
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text className={cx('font-body-bold text-[15px]', missed ? 'text-muted' : 'text-ink')}>{i.title}</Text>
-                  {who ? (
-                    <Text numberOfLines={1} className="font-body text-caption text-muted">
-                      {who}
-                    </Text>
-                  ) : null}
-                </View>
-                {movable ? (
-                  <Row className="gap-1">
-                    <MoveButton dir={-1} disabled={at === 0} onPress={() => move(i.plan.id, -1)} title={i.title} />
-                    <MoveButton dir={1} disabled={at === anytime.length - 1} onPress={() => move(i.plan.id, 1)} title={i.title} />
-                  </Row>
-                ) : (
-                  <View className="rounded-pill bg-chip px-2 py-[3px]">
-                    <Text className="font-body-semibold text-caption text-muted">
-                      {done ? 'Kept' : i.status === 'skipped' ? 'Not today' : isPast ? 'Missed' : i.time ? formatTime(i.time) : 'Anytime'}
-                    </Text>
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
+          {reordering && canReorder ? (
+            <Text className="font-body text-caption text-muted">{layout === 'list' ? 'Move plans into the order you want.' : 'Plans with a time stay in time order. Move the anytime ones.'}</Text>
+          ) : null}
+          {grouped.map((g) => (
+            <View key={g.key} className="gap-2">
+              {g.label ? <Overline>{g.label}</Overline> : null}
+              {g.items.map((i) => {
+                const done = i.status === 'done';
+                const missed = i.status === 'skipped' || (isPast && i.status === 'planned');
+                const color = colorOf(i.identityIds[0]);
+                const who = i.identityIds.map((id) => identities.find((x) => x.id === id)?.name).filter(Boolean).join(' · ');
+                const logs = metricIdsForPlan(i, steps)
+                  .map((id) => metrics.find((m) => m.id === id)?.name)
+                  .filter((name): name is string => !!name);
+                const at = reorderIds.indexOf(i.plan.id);
+                const movable = reordering && canReorder && at >= 0;
+                return (
+                  <Pressable
+                    key={i.plan.id}
+                    onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: i.plan.id } })}
+                    disabled={isPast || done || (reordering && canReorder)}
+                    accessibilityRole="button"
+                    accessibilityHint={isPast || done ? undefined : 'Change time or day'}
+                    className="flex-row items-center gap-3 rounded-md bg-card px-4 py-3"
+                    style={missed ? { opacity: 0.6 } : null}>
+                    <View className="h-7 w-7 items-center justify-center rounded-full border-2" style={{ borderColor: color, backgroundColor: done ? color : 'transparent' }}>
+                      {done ? <Check size={16} color={p.onAccent} strokeWidth={ICON_STROKE} /> : missed ? <Minus size={14} color={p.textMuted} strokeWidth={3} /> : null}
+                    </View>
+                    <View className="flex-1 gap-0.5">
+                      <Text className={cx('font-body-bold text-[15px]', missed ? 'text-muted' : 'text-ink')}>{i.title}</Text>
+                      {who ? (
+                        <Text numberOfLines={1} className="font-body text-caption text-muted">
+                          {who}
+                        </Text>
+                      ) : null}
+                      {logs.length ? (
+                        <Text numberOfLines={1} className="font-body text-caption text-muted">
+                          Logs {logs.join(' · ')}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {movable ? (
+                      <Row className="gap-1">
+                        <MoveButton dir={-1} disabled={at === 0} onPress={() => move(i.plan.id, -1)} title={i.title} />
+                        <MoveButton dir={1} disabled={at === reorderIds.length - 1} onPress={() => move(i.plan.id, 1)} title={i.title} />
+                      </Row>
+                    ) : (
+                      <View className="rounded-pill bg-chip px-2 py-[3px]">
+                        <Text className="font-body-semibold text-caption text-muted">
+                          {done ? 'Kept' : i.status === 'skipped' ? 'Not today' : isPast ? 'Missed' : i.time ? formatTime(i.time) : 'Anytime'}
+                        </Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+          {items.filter((i) => i.status === 'skipped').map((i) => (
+            <Pressable
+              key={i.plan.id}
+              onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: i.plan.id } })}
+              disabled={isPast}
+              accessibilityRole="button"
+              className="flex-row items-center gap-3 rounded-md bg-card px-4 py-3"
+              style={{ opacity: 0.6 }}>
+              <View className="h-7 w-7 items-center justify-center rounded-full border-2" style={{ borderColor: colorOf(i.identityIds[0]) }}>
+                <Minus size={14} color={p.textMuted} strokeWidth={3} />
+              </View>
+              <Text className="flex-1 font-body-bold text-[15px] text-muted">{i.title}</Text>
+              <View className="rounded-pill bg-chip px-2 py-[3px]">
+                <Text className="font-body-semibold text-caption text-muted">Not today</Text>
+              </View>
+            </Pressable>
+          ))}
           {!isPast && items.length === 0 ? <Text className="font-body text-body-sm text-muted">Nothing yet. One or two wins is plenty.</Text> : null}
           {!isPast ? (
             <Pressable
@@ -211,22 +247,10 @@ export default function DayScreen() {
               <Text className="font-body-semibold text-label text-muted">Add to {relative(day, t)?.toLowerCase() ?? 'this day'}</Text>
             </Pressable>
           ) : null}
+          {leftoverToday ? <TrackSection hideMetricIds={claimed} title="Still to log" showLog={false} /> : null}
         </View>
-      ) : null}
-
-      {planning && (tasks.length || !isPast) ? (
-        <View className="gap-2">
-          <Overline>Tasks</Overline>
-          {tasks.map((x) => (
-            <TaskRow key={x.id} task={x} canToggle={!isFuture} />
-          ))}
-          {!isPast ? (
-            <Pressable onPress={() => newTask(day)} accessibilityRole="button" className="flex-row items-center gap-2 self-start py-1">
-              <Plus size={18} color={p.textMuted} strokeWidth={ICON_STROKE} />
-              <Text className="font-body-semibold text-label text-muted">New task</Text>
-            </Pressable>
-          ) : null}
-        </View>
+      ) : leftoverToday ? (
+        <TrackSection hideMetricIds={claimed} title="Still to log" />
       ) : null}
 
       {!isFuture && evidence.wins.length ? (

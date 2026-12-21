@@ -13,10 +13,8 @@ import { offerRemindersOnce } from '@/features/planning/reminders';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
 import { readSpokenDay } from '@/features/planning/voicePlan';
-import { useDictation } from '@/features/tasks/dictation';
-import { formatMins, tasksOn } from '@/features/tasks/domain';
-import { tasksRepo } from '@/features/tasks/repo';
-import { useTasks } from '@/features/tasks/store';
+import { useDictation } from '@/features/planning/dictation';
+import { formatMins } from '@/features/planning/mins';
 import { toast } from '@/shared/components/toast';
 import { Button, HeaderAction, ICON_STROKE, KEYBOARD_OFFSET, KeyboardBar, Overline, Row } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
@@ -29,7 +27,7 @@ const dayName = (day: string, today: string) => (day === today ? 'today' : day =
 /**
  * Plan a day by saying it: "run at 7, then the report for two hours, and call mom after dinner".
  * What you say is split into things to do. A thing that names one of your systems becomes a session
- * of it; the rest become tasks. You can switch or drop any of them before they're added.
+ * of it; the rest become intentions. You can switch or drop any of them before they're added.
  */
 export default function VoicePlanScreen() {
   const { day } = useLocalSearchParams<{ day: string }>();
@@ -37,25 +35,23 @@ export default function VoicePlanScreen() {
   const insets = useSafeAreaInsets();
   const today = useData((s) => s.day);
   const data = usePlanData();
-  const allTasks = useTasks();
   const systemMins = useSystemMins();
   const hours = useDayHours(day);
   const identities = useMemo(() => data.identities.filter((i) => i.archivedAt === null), [data.identities]);
   const [text, setText] = useState('');
   const dictation = useDictation(text, setText);
-  // Changes made to what was heard: dropped pieces, and pieces switched from a system to a task.
+  // Changes made to what was heard: dropped pieces, and pieces switched from a system to an intention.
   const [dropped, setDropped] = useState<string[]>([]);
-  const [asTask, setAsTask] = useState<string[]>([]);
+  const [asIntention, setAsIntention] = useState<string[]>([]);
 
   const planned = useMemo(() => dayPlan(day, data), [day, data]);
-  const onDay = useMemo(() => tasksOn(allTasks, day), [allTasks, day]);
   const plannedSystems = useMemo(() => new Set(planned.filter((i) => i.status !== 'skipped').map((i) => i.plan.systemId)), [planned]);
   const heard = useMemo(() => readSpokenDay(text, identities, data.systems, today), [text, identities, data.systems, today]);
 
   const items = heard
     .filter((h) => !dropped.includes(h.key))
     .map((h) => {
-      const systemId = h.systemId && !asTask.includes(h.key) ? h.systemId : null;
+      const systemId = h.systemId && !asIntention.includes(h.key) ? h.systemId : null;
       const system = data.systems.find((s) => s.id === systemId);
       const identityId = systemId ? (data.systemIdentities.find((x) => x.systemId === systemId)?.identityId ?? null) : h.identityId;
       return {
@@ -70,8 +66,8 @@ export default function VoicePlanScreen() {
     });
   const adding = items.filter((i) => !i.already);
   const load = dayLoad([
-    ...budgetItems(planned, onDay, systemMins),
-    ...adding.map((i) => ({ kind: i.systemId ? ('system' as const) : ('task' as const), mins: i.mins, identityId: i.identityId, done: false })),
+    ...budgetItems(planned, systemMins),
+    ...adding.map((i) => ({ kind: i.systemId ? ('system' as const) : ('intention' as const), mins: i.mins, identityId: i.identityId, done: false })),
   ]);
   const colorOf = (id: string | null) => accentFor(p, identities.find((i) => i.id === id)?.accent).base;
   const when = dayName(day, today);
@@ -80,7 +76,10 @@ export default function VoicePlanScreen() {
     dictation.stop();
     for (const i of adding) {
       if (i.systemId) plansRepo.addSession(i.systemId, day, i.time);
-      else tasksRepo.add({ title: i.title, mins: i.mins, day, time: i.time, identityIds: i.identityId ? [i.identityId] : [], link: null });
+      else {
+        const identityId = i.identityId ?? identities[0]?.id;
+        if (identityId) plansRepo.addIntention({ day, time: i.time, identityId, title: i.title, metricId: null, amount: null });
+      }
     }
     toast(`Added ${adding.length} to ${when}`);
     router.back();
@@ -134,18 +133,18 @@ export default function VoicePlanScreen() {
                 <View className="flex-1 gap-0.5">
                   <Text className="font-body-bold text-[15px] text-ink">{i.system ? i.system.name : i.title}</Text>
                   <Text numberOfLines={1} className="font-body text-caption text-muted">
-                    {[i.already ? `Already on ${when}` : i.system ? 'Session' : 'Task', i.time ? formatTime(i.time) : 'Anytime', i.mins ? formatMins(i.mins) : null].filter(Boolean).join(' · ')}
+                    {[i.already ? `Already on ${when}` : i.system ? 'Session' : 'Intention', i.time ? formatTime(i.time) : 'Anytime', i.mins ? formatMins(i.mins) : null].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
                 {i.matched ? (
                   <Pressable
-                    onPress={() => setAsTask((cur) => (cur.includes(i.key) ? cur.filter((k) => k !== i.key) : [...cur, i.key]))}
+                    onPress={() => setAsIntention((cur) => (cur.includes(i.key) ? cur.filter((k) => k !== i.key) : [...cur, i.key]))}
                     hitSlop={6}
                     accessibilityRole="button"
-                    accessibilityLabel={i.systemId ? `Make ${i.title} a task instead` : `Make it a session of ${data.systems.find((s) => s.id === i.matched)?.name ?? 'the system'}`}
+                    accessibilityLabel={i.systemId ? `Make ${i.title} an intention instead` : `Make it a session of ${data.systems.find((s) => s.id === i.matched)?.name ?? 'the system'}`}
                     className="flex-row items-center gap-1 rounded-pill bg-chip px-2.5 py-1">
                     <Repeat size={12} color={p.textMuted} strokeWidth={ICON_STROKE} />
-                    <Text className="font-body-bold text-[12px] leading-4 text-ink">{i.systemId ? 'Task' : 'Session'}</Text>
+                    <Text className="font-body-bold text-[12px] leading-4 text-ink">{i.systemId ? 'Intention' : 'Session'}</Text>
                   </Pressable>
                 ) : null}
                 <Pressable onPress={() => setDropped((cur) => [...cur, i.key])} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Drop ${i.title}`}>

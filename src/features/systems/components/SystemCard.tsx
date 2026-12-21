@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { useDayDraft } from '@/features/systems/dayDraft';
-import { cadenceLabel, HEALTH_LABEL, weekProgress } from '@/features/systems/domain';
-import type { SystemView } from '@/features/systems/views';
+import { cadenceLabel, HEALTH_LABEL, returnRateLabel, weekProgress } from '@/features/systems/domain';
+import { todayLevel, type SystemView } from '@/features/systems/views';
 import { Card, Pill, Row } from '@/shared/components/ui';
 import { today, weekStart } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
@@ -32,18 +32,24 @@ export function SystemCard({ view, accent, identityId }: { view: SystemView; acc
   const draft = useDayDraft(view.system.id);
   const t = today();
   const doneToday = !!view.todayCompletion;
+  const level = todayLevel(view);
   const checked = doneToday ? view.steps.length : draft.length;
   const { system, adherence } = view;
   let todayStatus: string;
-  if (system.frequency === 'weekly' && !doneToday && checked === 0) {
-    todayStatus = `This week ${weekProgress(view.completionDays, weekStart(t), t)} of ${system.timesPerWeek}`;
+  if (level === 'minimum') {
+    todayStatus = 'Minimum done';
   } else if (doneToday) {
     todayStatus = 'Done today';
+  } else if (view.returnDay) {
+    todayStatus = 'Get back on · minimum counts';
+  } else if (system.frequency === 'weekly' && checked === 0) {
+    todayStatus = `This week ${weekProgress(view.completionDays, weekStart(t), t)} of ${system.timesPerWeek}`;
   } else if (checked === 0) {
     todayStatus = 'Not started today';
   } else {
     todayStatus = `${checked} of ${view.steps.length} steps today`;
   }
+  const returns = returnRateLabel({ rate: adherence.returnRate, returns: adherence.returns, misses: adherence.misses });
   const others = identities.filter((i) => i.id !== identityId && view.identityIds.includes(i.id)).map((i) => i.name);
 
   return (
@@ -54,6 +60,7 @@ export function SystemCard({ view, accent, identityId }: { view: SystemView; acc
           <Text className="font-body text-caption text-muted">
             {cadenceLabel(system.frequency, system.timesPerWeek)} · {system.cue}
           </Text>
+          <Text className="font-body text-caption text-muted">Minimum · {view.minimum}</Text>
         </View>
         <HealthTag view={view} tint={accent.tint} deep={accent.deep} />
       </Row>
@@ -66,6 +73,7 @@ export function SystemCard({ view, accent, identityId }: { view: SystemView; acc
             : `${Math.min(adherence.completed, adherence.expected)} of ${adherence.expected} · 4 wks`}
         </Text>
       </Row>
+      {returns ? <Text className="font-body text-caption text-muted">{returns}</Text> : null}
       {others.length ? (
         <Text className="font-body text-caption text-muted">
           Also supports {others.join(', ')}

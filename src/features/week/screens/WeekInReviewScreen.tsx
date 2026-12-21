@@ -8,6 +8,8 @@ import { intendedVsActual, overallAlignment, weekHonesty } from '@/features/insi
 import { identityInputs, useIdentityViews } from '@/features/identities/views';
 import { plansKept } from '@/features/planning/domain';
 import { usePlanData } from '@/features/planning/views';
+import { returnRate } from '@/features/systems/domain';
+import { recoveryDataOf } from '@/features/systems/views';
 import { formatChange } from '@/features/metrics/domain';
 import { type DayWin, weekReview } from '@/features/week/domain';
 import { useFullestDays } from '@/features/progress/views';
@@ -99,6 +101,17 @@ export default function WeekInReview() {
     return weekHonesty(rows, overallAlignment(views));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.version, review.weekEnd, views]);
+  const returns = useMemo(() => {
+    const data = recoveryDataOf(s);
+    return s.systems.reduce(
+      (acc, system) => {
+        const stats = returnRate(system, data, review.weekEnd, 7);
+        return { returns: acc.returns + stats.returns, misses: acc.misses + stats.misses };
+      },
+      { returns: 0, misses: 0 },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.version, review.weekEnd]);
 
   return (
     <Screen modal header={<NavHeader back={false} left={<HeaderAction label="Close" onPress={() => router.back()} />} />}>
@@ -201,6 +214,11 @@ export default function WeekInReview() {
       {planning && kept.total ? (
         <Text className="font-body text-body-md text-ink">
           You kept {kept.kept} of {kept.total} {kept.total === 1 ? 'plan' : 'plans'} this week.
+        </Text>
+      ) : null}
+      {returns.misses ? (
+        <Text className="font-body text-body-md text-ink">
+          You returned after {returns.returns} of {returns.misses} {returns.misses === 1 ? 'miss' : 'misses'} this week. A minimum day still counts.
         </Text>
       ) : null}
       {planning ? (

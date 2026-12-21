@@ -1,7 +1,7 @@
 // All writes for this feature go through here.
 import { randomUUID } from 'expo-crypto';
 
-import type { Frequency } from '@/features/systems/model';
+import type { CompletionLevel, Frequency } from '@/features/systems/model';
 import { push } from '@/shared/db/client';
 import type { Op } from '@/shared/db/ops';
 import { removed, stamp, touched } from '@/shared/db/rows';
@@ -11,6 +11,7 @@ import { useData } from '@/shared/store/data';
 export interface SystemInput {
   name: string;
   cue: string;
+  minimum: string;
   frequency: Frequency;
   timesPerWeek: number;
   steps: { id?: string; name: string; metricId: string | null }[];
@@ -25,6 +26,7 @@ export const systemsRepo = {
     const fields = {
       name: input.name.trim(),
       cue: input.cue.trim(),
+      minimum: input.minimum.trim() || null,
       frequency: input.frequency,
       timesPerWeek: input.frequency === 'weekly' ? input.timesPerWeek : input.frequency === 'daily' ? 7 : 0,
       updatedAt: now,
@@ -67,15 +69,19 @@ export const systemsRepo = {
     ]);
   },
   /**
-   * Mark done: one completion plus an entry for each checked step that logs to a manual metric.
+   * Mark done: one completion plus an entry for each logged step that points at a manual metric.
+   * A minimum completion logs every linked metric at its default amount, so showing up still votes.
    * Returns the completion id and the metric ids that were logged.
    */
-  markDone(systemId: string, day: string, checkedStepIds: string[]) {
+  markDone(systemId: string, day: string, checkedStepIds: string[], level: CompletionLevel = 'full') {
     const s = useData.getState();
     const completionId = randomUUID();
     const now = Date.now();
-    const ops: Op[] = [{ op: 'insert', table: 'system_completions', row: { id: completionId, createdAt: now, updatedAt: now, deletedAt: null, systemId, date: day } }];
-    const metricIds = new Set(s.steps.filter((x) => checkedStepIds.includes(x.id) && x.metricId).map((x) => x.metricId!));
+    const ops: Op[] = [{ op: 'insert', table: 'system_completions', row: { id: completionId, createdAt: now, updatedAt: now, deletedAt: null, systemId, date: day, level } }];
+    const steps = s.steps.filter((x) => x.systemId === systemId);
+    const metricIds = new Set(
+      (level === 'minimum' ? steps : steps.filter((x) => checkedStepIds.includes(x.id))).filter((x) => x.metricId).map((x) => x.metricId!),
+    );
     const loggedAt = day === today() ? now : new Date(`${day}T12:00:00`).getTime();
     const logged: string[] = [];
     for (const m of s.metrics) {

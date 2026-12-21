@@ -10,7 +10,8 @@ import type { JournalEntry } from '@/features/journal/model';
 import { journalRepo } from '@/features/journal/repo';
 import { useJournal } from '@/features/journal/store';
 import { setGroupBy, useGroupBy } from '@/features/journal/viewPrefs';
-import { tasksRepo } from '@/features/tasks/repo';
+import { addCapturedPlan } from '@/features/planning/actions';
+import { plansRepo } from '@/features/planning/repo';
 import { toast } from '@/shared/components/toast';
 import { Button, Chip, HeaderAction, NavHeader, Overline, Pill, Row, Segmented } from '@/shared/components/ui';
 import { dayKey, fmt } from '@/shared/lib/dates';
@@ -19,7 +20,7 @@ import { accentFor, useTheme } from '@/shared/theme';
 
 type Who = { id: string; name: string; accent: string };
 
-/** One note: when, what, who it's tagged for, and the offer to make it a task when it reads like one. */
+/** One note: when, what, who it's tagged for, and the offer to make it a plan when it reads like one. */
 /** `withDate` adds the day above the time, for groups longer than a day. */
 function Note({ entry, identities, today, planning, withDate }: { entry: JournalEntry; identities: Who[]; today: string; planning: boolean; withDate: boolean }) {
   const p = useTheme();
@@ -31,17 +32,18 @@ function Note({ entry, identities, today, planning, withDate }: { entry: Journal
     [planning, entry.taskId, entry.body, identities, today],
   );
 
-  const toTask = () => {
+  const toPlan = () => {
     if (!capture) return;
-    // A day named in an old note may have passed; the task goes on today instead.
-    const day = capture.day && capture.day < today ? today : capture.day;
-    const identityIds = tagIds.length ? tagIds : capture.identityId ? [capture.identityId] : [];
-    const taskId = tasksRepo.add({ title: capture.title, mins: capture.mins, day, time: capture.time, identityIds, link: null });
-    journalRepo.setTask(entry.id, taskId);
-    toast(`Task added · ${whenWords(day, capture.time, today)}`, {
+    // A day named in an old note may have passed; the plan goes on today instead.
+    const day = capture.day && capture.day < today ? today : (capture.day ?? today);
+    const identityId = tagIds[0] ?? capture.identityId;
+    const planId = addCapturedPlan({ title: capture.title, day, time: capture.time, identityId });
+    if (!planId) return;
+    journalRepo.setTask(entry.id, planId);
+    toast(`Plan added · ${whenWords(day, capture.time, today)}`, {
       label: 'Undo',
       onPress: () => {
-        tasksRepo.remove(taskId);
+        plansRepo.remove(planId);
         journalRepo.setTask(entry.id, null);
       },
     });
@@ -85,13 +87,13 @@ function Note({ entry, identities, today, planning, withDate }: { entry: Journal
             </Pressable>
           ) : null}
           {capture ? (
-            <Pressable onPress={toTask} accessibilityRole="button" className="rounded-pill border-[1.5px] border-dashed border-field-border px-2.5 py-[3px] active:bg-chip">
+            <Pressable onPress={toPlan} accessibilityRole="button" className="rounded-pill border-[1.5px] border-dashed border-field-border px-2.5 py-[3px] active:bg-chip">
               <Text numberOfLines={1} className="font-body-bold text-[12px] leading-4 text-accent-text">
-                + Task: {capture.title}
+                + Plan: {capture.title}
               </Text>
             </Pressable>
           ) : null}
-          {entry.taskId ? <Text className="font-body-semibold text-caption text-muted">Made into a task</Text> : null}
+          {entry.taskId ? <Text className="font-body-semibold text-caption text-muted">Made into a plan</Text> : null}
         </Row>
         {editing ? (
           <View className="gap-2 rounded-md bg-card p-2.5">
@@ -186,7 +188,7 @@ export default function JournalScreen() {
             <Text className="font-heading text-display-sm text-ink">Nothing written yet</Text>
             <Text className="font-body text-body-md text-muted">
               Jot down how something went, what someone said, an idea you don’t want to lose. Add a # and an identity’s name to tag it
-              {planning ? ', or write “call mom tomorrow 2pm 20m” to turn it into a task.' : '.'}
+              {planning ? ', or write “call mom tomorrow 2pm” to turn it into a plan.' : '.'}
             </Text>
             <Text className="font-body text-caption text-muted">Notes are kept on this device for now.</Text>
             {__DEV__ ? <Button kind="secondary" label="Add sample notes" onPress={() => journalRepo.seedSamples(identities)} /> : null}

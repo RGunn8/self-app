@@ -161,23 +161,23 @@ export function buildDemo(clock: DemoClock): Tables {
 
   // Systems
   const sys = [
-    { name: 'Run days', cue: 'Tue, Thu and Sat, after coffee', frequency: 'weekly' as const, timesPerWeek: 3, steps: [['Lay out kit the night before', null], ['Five-minute warm-up walk', null], ['Run', 'runs'], ['Stretch for 10 minutes', null]], identities: ['runner'], days: [2, 4, 6], rate: 0.83 },
-    { name: 'Strength circuit', cue: 'Monday and Friday, 7 AM', frequency: 'weekly' as const, timesPerWeek: 2, steps: [['Mobility warm-up', null], ['Circuit × 3', 'strength']], identities: ['runner'], days: [1, 5], rate: 0.55 },
-    { name: 'Wind-down', cue: 'When the 9:30 PM alarm goes off', frequency: 'daily' as const, timesPerWeek: 7, steps: [['Phone on the charger in the kitchen', 'phoneFree'], ['Read for 20 minutes', 'reading'], ['Lights out by 10:30', null]], identities: ['runner', 'parent', 'writer'], days: [0, 1, 2, 3, 4, 5, 6], rate: 0.6 },
+    { name: 'Run days', cue: 'Tue, Thu and Sat, after coffee', minimum: 'Run 10 minutes', frequency: 'weekly' as const, timesPerWeek: 3, steps: [['Lay out kit the night before', null], ['Five-minute warm-up walk', null], ['Run', 'runs'], ['Stretch for 10 minutes', null]], identities: ['runner'], days: [2, 4, 6], rate: 0.83 },
+    { name: 'Strength circuit', cue: 'Monday and Friday, 7 AM', minimum: 'One circuit', frequency: 'weekly' as const, timesPerWeek: 2, steps: [['Mobility warm-up', null], ['Circuit × 3', 'strength']], identities: ['runner'], days: [1, 5], rate: 0.55 },
+    { name: 'Wind-down', cue: 'When the 9:30 PM alarm goes off', minimum: 'Phone on the charger', frequency: 'daily' as const, timesPerWeek: 7, steps: [['Phone on the charger in the kitchen', 'phoneFree'], ['Read for 20 minutes', 'reading'], ['Lights out by 10:30', null]], identities: ['runner', 'parent', 'writer'], days: [0, 1, 2, 3, 4, 5, 6], rate: 0.6 },
   ];
   const sysIds: Record<string, string> = {};
   const doneDays = new Set<string>();
   for (const s of sys) {
     const sid = uuid();
     sysIds[s.name] = sid;
-    ins('systems', { id: sid, createdAt, updatedAt: now, deletedAt: null, name: s.name, description: null, cue: s.cue, frequency: s.frequency, timesPerWeek: s.timesPerWeek });
+    ins('systems', { id: sid, createdAt, updatedAt: now, deletedAt: null, name: s.name, description: null, cue: s.cue, frequency: s.frequency, timesPerWeek: s.timesPerWeek, minimum: s.minimum });
     s.steps.forEach(([name, m], position) =>
       ins('system_steps', { ...base(), systemId: sid, name: name as string, position, metricId: m ? mid[m] : null }),
     );
     for (const k of s.identities) ins('system_identities', { ...base(), systemId: sid, identityId: ids[k] });
     for (const day of daysBetween(addDays(end, -60), addDays(end, -1))) {
       if (s.days.includes(parseDay(day).getDay()) && rand() < s.rate) {
-        ins('system_completions', { ...base(), systemId: sid, date: day });
+        ins('system_completions', { ...base(), systemId: sid, date: day, level: rand() < 0.28 ? 'minimum' : 'full' });
         doneDays.add(`${sid}:${day}`);
       }
     }

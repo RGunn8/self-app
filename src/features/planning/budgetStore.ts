@@ -1,10 +1,9 @@
 // Where the hour budget's numbers live: each system's estimate, the hours a day holds by default,
-// and any single day given different hours. On this device only for now, like tasks.
+// and any single day given different hours. On this device only for now.
 import { useMemo } from 'react';
 
 import { type BudgetItem, DEFAULT_HOURS } from '@/features/planning/budget';
 import type { PlanItem } from '@/features/planning/domain';
-import type { Task } from '@/features/tasks/model';
 import { localTable } from '@/shared/db/local';
 
 const estimates = localTable<{ id: string; mins: number }>('system-mins:v1');
@@ -49,12 +48,9 @@ export function useHoursFor(): (day: string) => number {
   }, [rows]);
 }
 
-/** A day's plans and tasks as the budget sees them. Skipped plans are left out. */
-export function budgetItems(items: PlanItem[], tasks: Task[], systemMins: (id: string | null) => number | null): BudgetItem[] {
-  return [
-    ...items
-      .filter((i) => i.status !== 'skipped')
-      .map((i): BudgetItem => ({ kind: i.kind, mins: i.kind === 'system' ? systemMins(i.plan.systemId) : null, identityId: i.identityIds[0] ?? null, done: i.status === 'done' })),
-    ...tasks.map((t): BudgetItem => ({ kind: 'task', mins: t.mins, identityId: t.identityIds[0] ?? null, done: t.status === 'done' })),
-  ];
+/** A day's plans as the budget sees them. Skipped plans are left out. */
+export function budgetItems(items: PlanItem[], systemMins: (id: string | null) => number | null): BudgetItem[] {
+  return items
+    .filter((i) => i.status !== 'skipped')
+    .map((i): BudgetItem => ({ kind: i.kind, mins: i.kind === 'system' ? systemMins(i.plan.systemId) : null, identityId: i.identityIds[0] ?? null, done: i.status === 'done' }));
 }

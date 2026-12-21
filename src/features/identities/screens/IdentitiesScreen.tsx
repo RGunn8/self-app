@@ -5,29 +5,25 @@ import { Pressable, SectionList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BalanceList } from '@/features/balance/components/BalanceList';
-import { GoalsList } from '@/features/goals/components/GoalsList';
 import { TrackersList } from '@/features/metrics/components/TrackersList';
 import { createIdentity } from '@/features/identities/actions';
 import { DemoBanner } from '@/features/account/components/DemoBanner';
 import { IdentityCard } from '@/features/identities/components/IdentityCard';
 import { PRIORITIES, useIdentityViews } from '@/features/identities/views';
-import { ProjectsList } from '@/features/projects/components/ProjectsList';
 import { formatAmount } from '@/features/metrics/domain';
 import { Button, Card, EmptyState, HeaderAction, ICON_STROKE, ListRow, Overline, Row, Segmented } from '@/shared/components/ui';
 import { fmt } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { space, useTheme } from '@/shared/theme';
 
-type View_ = 'identities' | 'trackers' | 'goals' | 'projects' | 'balance';
+type View_ = 'identities' | 'trackers' | 'balance';
 const VIEWS: { key: View_; label: string }[] = [
   { key: 'identities', label: 'Identities' },
   { key: 'trackers', label: 'Trackers' },
-  { key: 'goals', label: 'Goals' },
-  { key: 'projects', label: 'Projects' },
   { key: 'balance', label: 'Balance' },
 ];
 
-/** Areas: who you're becoming, as a list of identities, the trackers you log, the goals and projects under way, or side by side as a balance. */
+/** Areas: who you're becoming, as a list of identities, the trackers you log, or side by side as a balance. */
 export default function IdentitiesTab() {
   const p = useTheme();
   const insets = useSafeAreaInsets();
@@ -76,16 +72,6 @@ export default function IdentitiesTab() {
           <TrackersList />
         </View>
       ) : null}
-      {views.length && mode === 'goals' ? (
-        <View className="pt-2">
-          <GoalsList />
-        </View>
-      ) : null}
-      {views.length && mode === 'projects' ? (
-        <View className="pt-2">
-          <ProjectsList />
-        </View>
-      ) : null}
       {views.length && mode === 'balance' ? (
         <View className="pt-2">
           <BalanceList />
@@ -124,7 +110,7 @@ export default function IdentitiesTab() {
                 <>
                   <Row className="justify-between">
                     <Overline>Recently logged</Overline>
-                    <HeaderAction label="See all" onPress={() => router.push('/history')} />
+                    <HeaderAction label="History" onPress={() => router.push('/history')} />
                   </Row>
                   <Card className="p-1 gap-0">
                     {recent.map(({ e, m }) => (

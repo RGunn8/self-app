@@ -21,6 +21,30 @@ export interface PlanItem {
   status: PlanStatus;
 }
 
+/** Trackers this plan logs: an intention's metric, or the metrics on a system's steps. */
+export function metricIdsForPlan(
+  item: Pick<PlanItem, 'kind' | 'plan'>,
+  steps: { systemId: string; metricId: string | null }[],
+): string[] {
+  if (item.kind === 'intention') return item.plan.metricId ? [item.plan.metricId] : [];
+  const systemId = item.plan.systemId;
+  if (!systemId) return [];
+  return [...new Set(steps.filter((s) => s.systemId === systemId && s.metricId).map((s) => s.metricId!))];
+}
+
+/** Metrics today's still-in-play plans already cover. Skipped plans leave their trackers open. */
+export function claimedMetricIds(
+  items: PlanItem[],
+  steps: { systemId: string; metricId: string | null }[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (item.status === 'skipped') continue;
+    for (const id of metricIdsForPlan(item, steps)) ids.add(id);
+  }
+  return ids;
+}
+
 /** The range people can set for a full day; past it, Today gently suggests leaving room. */
 export const DAY_LIMIT_MIN = 1;
 export const DAY_LIMIT_MAX = 15;
@@ -53,18 +77,76 @@ export function planItem(plan: Plan, data: PlanData): PlanItem | null {
   return { plan, kind: 'intention', title: plan.title ?? '', identityIds: [identity.id], time: plan.time, status: plan.status };
 }
 
-export type DaySlot = 'Morning' | 'Day' | 'Evening' | 'Anytime';
+export type DayLayout = 'thirds' | 'halves' | 'identities' | 'list' | 'custom';
 
-/** Morning before noon, Day until 5, Evening after. Untimed items sit in Anytime. */
+export const DAY_LAYOUTS: { key: DayLayout; label: string; help: string }[] = [
+  { key: 'thirds', label: 'Parts of day', help: 'Morning, afternoon and evening, from each plan’s time.' },
+  { key: 'halves', label: 'Halves', help: 'Morning until noon, then afternoon.' },
+  { key: 'identities', label: 'Identities', help: 'One section for each identity the day’s plans serve.' },
+  { key: 'list', label: 'One list', help: 'A single list you can put in any order.' },
+  { key: 'custom', label: 'Custom', help: 'Your own named sections, each starting at a time you pick.' },
+];
+
+export type CustomSection = { id: string; name: string; start: string };
+
+export const DEFAULT_CUSTOM_SECTIONS: CustomSection[] = [
+  { id: 'morning', name: 'Morning', start: '05:00' },
+  { id: 'afternoon', name: 'Afternoon', start: '12:00' },
+  { id: 'evening', name: 'Evening', start: '17:00' },
+];
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const copySections = (sections: CustomSection[]) => sections.map((s) => ({ ...s }));
+
+/** Custom sections from the settings JSON, or the default morning/afternoon/evening. */
+export function parseCustomSections(raw: string | null | undefined): CustomSection[] {
+  if (!raw) return copySections(DEFAULT_CUSTOM_SECTIONS);
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return copySections(DEFAULT_CUSTOM_SECTIONS);
+    const out: CustomSection[] = [];
+    for (const row of parsed) {
+      if (!row || typeof row !== 'object') continue;
+      const id = typeof (row as CustomSection).id === 'string' ? (row as CustomSection).id : '';
+      const name = typeof (row as CustomSection).name === 'string' ? (row as CustomSection).name.trim() : '';
+      const start = typeof (row as CustomSection).start === 'string' ? (row as CustomSection).start : '';
+      if (!id || !name || !CLOCK.test(start)) continue;
+      out.push({ id, name, start });
+    }
+    return out.length ? out.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)) : copySections(DEFAULT_CUSTOM_SECTIONS);
+  } catch {
+    return copySections(DEFAULT_CUSTOM_SECTIONS);
+  }
+}
+
+export function stringifyCustomSections(sections: CustomSection[]): string {
+  return JSON.stringify(sections.map((s) => ({ id: s.id, name: s.name.trim() || 'Section', start: s.start })));
+}
+
+export const dayLayoutOf = (layout: DayLayout | null | undefined): DayLayout => layout ?? 'thirds';
+
+export type DaySlot = 'Morning' | 'Afternoon' | 'Evening' | 'Anytime';
+
+/** Morning before noon, Afternoon until 5, Evening after. Untimed items sit in Anytime. */
 export function daySlot(time: string | null): DaySlot {
   if (!time) return 'Anytime';
   const hour = Number(time.slice(0, 2));
   if (hour < 12) return 'Morning';
-  if (hour < 17) return 'Day';
+  if (hour < 17) return 'Afternoon';
   return 'Evening';
 }
 
-export const DAY_SLOTS: DaySlot[] = ['Morning', 'Day', 'Evening', 'Anytime'];
+export const DAY_SLOTS: DaySlot[] = ['Morning', 'Afternoon', 'Evening', 'Anytime'];
+
+const byTimeThenPos = (a: PlanItem, b: PlanItem) => {
+  if (a.time && b.time) return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
+  if (a.time) return -1;
+  if (b.time) return 1;
+  return a.plan.position - b.plan.position || a.plan.createdAt - b.plan.createdAt;
+};
+
+const byPos = (a: PlanItem, b: PlanItem) => a.plan.position - b.plan.position || a.plan.createdAt - b.plan.createdAt;
 
 /** The day's plans: timed ones by time, then anytime ones in the order they were added. */
 export function dayPlan(day: string, data: PlanData): PlanItem[] {
@@ -72,12 +154,113 @@ export function dayPlan(day: string, data: PlanData): PlanItem[] {
     .filter((p) => p.day === day)
     .map((p) => planItem(p, data))
     .filter((x): x is PlanItem => x !== null)
-    .sort((a, b) => {
-      if (a.time && b.time) return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
-      if (a.time) return -1;
-      if (b.time) return 1;
-      return a.plan.position - b.plan.position || a.plan.createdAt - b.plan.createdAt;
-    });
+    .sort(byTimeThenPos);
+}
+
+/** The day's plans in the order the chosen layout shows them. A list follows position, not the clock. */
+export function orderedDayPlan(day: string, data: PlanData, layout: DayLayout = 'thirds'): PlanItem[] {
+  const items = dayPlan(day, data);
+  return layout === 'list' ? [...items].sort(byPos) : items;
+}
+
+export interface DaySection {
+  key: string;
+  label: string;
+  items: PlanItem[];
+}
+
+function halfSlot(time: string | null): string {
+  if (!time) return 'Anytime';
+  return Number(time.slice(0, 2)) < 12 ? 'Morning' : 'Afternoon';
+}
+
+function customSlot(time: string | null, sections: CustomSection[]): string {
+  if (!time) return 'anytime';
+  let hit = sections[0];
+  for (const s of sections) if (s.start <= time) hit = s;
+  return hit.id;
+}
+
+/** The day's plans, grouped the way the person asked to see the day. Skipped plans are left out. */
+export function groupDayPlans(
+  items: PlanItem[],
+  layout: DayLayout,
+  identities: { id: string; name: string }[],
+  customRaw?: string | null,
+): DaySection[] {
+  const live = items.filter((i) => i.status !== 'skipped');
+  if (layout === 'list') {
+    const sorted = [...live].sort(byPos);
+    return sorted.length ? [{ key: 'list', label: '', items: sorted }] : [];
+  }
+  if (layout === 'identities') {
+    const order = identities.map((i) => i.id);
+    const buckets = new Map<string, PlanItem[]>();
+    for (const item of live) {
+      const id = item.identityIds[0] ?? 'other';
+      const list = buckets.get(id) ?? [];
+      list.push(item);
+      buckets.set(id, list);
+    }
+    const keys = [...order.filter((id) => buckets.has(id)), ...[...buckets.keys()].filter((id) => !order.includes(id))];
+    return keys.map((id) => ({
+      key: id,
+      label: identities.find((i) => i.id === id)?.name ?? 'Other',
+      items: (buckets.get(id) ?? []).sort(byTimeThenPos),
+    }));
+  }
+  const custom = layout === 'custom' ? parseCustomSections(customRaw) : null;
+  const slots: { key: string; label: string }[] =
+    layout === 'halves'
+      ? [
+          { key: 'Morning', label: 'Morning' },
+          { key: 'Afternoon', label: 'Afternoon' },
+          { key: 'Anytime', label: 'Anytime' },
+        ]
+      : layout === 'custom'
+        ? [...custom!.map((s) => ({ key: s.id, label: s.name })), { key: 'anytime', label: 'Anytime' }]
+        : DAY_SLOTS.map((s) => ({ key: s, label: s }));
+  const keyOf = (item: PlanItem) => {
+    if (layout === 'halves') return halfSlot(item.time);
+    if (layout === 'custom') return customSlot(item.time, custom!);
+    return daySlot(item.time);
+  };
+  return slots.map((slot) => ({ ...slot, items: live.filter((i) => keyOf(i) === slot.key).sort(byTimeThenPos) })).filter((g) => g.items.length > 0);
+}
+
+/** Time-based sections a plan can move into. Identities and a free list are not timed this way. */
+export function timeSlots(layout: DayLayout, customRaw?: string | null): { key: string; label: string; time: string | null }[] {
+  if (layout === 'list' || layout === 'identities') return [];
+  if (layout === 'halves') {
+    return [
+      { key: 'Morning', label: 'Morning', time: '09:00' },
+      { key: 'Afternoon', label: 'Afternoon', time: '14:00' },
+      { key: 'Anytime', label: 'Anytime', time: null },
+    ];
+  }
+  if (layout === 'custom') {
+    return [...parseCustomSections(customRaw).map((s) => ({ key: s.id, label: s.name, time: s.start })), { key: 'anytime', label: 'Anytime', time: null }];
+  }
+  return [
+    { key: 'Morning', label: 'Morning', time: '09:00' },
+    { key: 'Afternoon', label: 'Afternoon', time: '13:00' },
+    { key: 'Evening', label: 'Evening', time: '18:00' },
+    { key: 'Anytime', label: 'Anytime', time: null },
+  ];
+}
+
+/** Which time section a plan sits in for the chosen layout. */
+export function planSlot(time: string | null, layout: DayLayout, customRaw?: string | null): string {
+  if (layout === 'halves') return halfSlot(time);
+  if (layout === 'custom') return customSlot(time, parseCustomSections(customRaw));
+  return daySlot(time);
+}
+
+/** Keep the current time when it already belongs in the section; otherwise use the section’s usual time. */
+export function timeForSlot(slot: { key: string; time: string | null }, current: string | null, layout: DayLayout, customRaw?: string | null): string | null {
+  if (slot.time === null) return null;
+  if (current && planSlot(current, layout, customRaw) === slot.key) return current;
+  return slot.time;
 }
 
 /** `ids` with `id` moved one place up (-1) or down (1); unchanged at either end. */
@@ -259,7 +442,7 @@ export function formatTime(time: string): string {
 }
 
 /**
- * What's next among a day's open plans or tasks at `now` (HH:mm): the next timed plan still ahead,
+ * What's next among a day's open plans at `now` (HH:mm): the next timed plan still ahead,
  * else an anytime one, else the earliest one whose time has passed (shown as "from earlier").
  */
 export function nextUp<T extends { time: string | null }>(open: T[], now: string): { item: T; earlier: boolean } | null {

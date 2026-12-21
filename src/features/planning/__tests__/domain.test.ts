@@ -1,9 +1,16 @@
 /// <reference types="jest" />
 import {
+  claimedMetricIds,
   dayPlan,
   daySlot,
+  groupDayPlans,
+  metricIdsForPlan,
+  orderedDayPlan,
+  parseCustomSections,
   formatTime,
   moveOne,
+  timeForSlot,
+  timeSlots,
   weekOver,
   nextUp,
   fromYesterday,
@@ -256,17 +263,100 @@ describe('weekOver', () => {
     expect(weekOver('2026-11-11', '2026-11-09', 1, '2026-11-13')).toBe('2026-11-18');
     expect(weekOver('2026-11-27', '2026-11-23', -1, '2026-11-13')).toBe('2026-11-20');
   });
-  it('uses today’s weekday for a task with no day, and never lands before today', () => {
+  it('uses today’s weekday for an item with no day, and never lands before today', () => {
     expect(weekOver(null, '2026-11-09', 1, '2026-11-13')).toBe('2026-11-20');
     expect(weekOver('2026-11-16', '2026-11-16', -1, '2026-11-13')).toBe('2026-11-13');
   });
 });
 
 describe('daySlot', () => {
-  it('groups timed items by morning, day and evening', () => {
+  it('groups timed items by morning, afternoon and evening', () => {
     expect(daySlot('07:30')).toBe('Morning');
-    expect(daySlot('12:00')).toBe('Day');
+    expect(daySlot('12:00')).toBe('Afternoon');
     expect(daySlot('17:00')).toBe('Evening');
     expect(daySlot(null)).toBe('Anytime');
+  });
+});
+
+describe('groupDayPlans', () => {
+  const items = () =>
+    dayPlan(
+      wed,
+      data({
+        plans: [session('run', wed, '07:00'), session('stretch', wed, '18:00'), intention('Read', wed), intention('Call', wed, { identityId: 'writer', position: 1 })],
+        systems: [system('run', 'weekly', 3), system('stretch', 'daily')],
+        systemIdentities: [sysLink('run', 'runner'), sysLink('stretch', 'runner')],
+        identities: [
+          { id: 'runner', name: 'Runner', accent: 'runner', archivedAt: null },
+          { id: 'writer', name: 'Writer', accent: 'writer', archivedAt: null },
+        ],
+      }),
+    );
+
+  it('splits thirds into morning, afternoon, evening and anytime', () => {
+    expect(groupDayPlans(items(), 'thirds', []).map((g) => `${g.label}:${g.items.map((i) => i.title).join(',')}`)).toEqual([
+      'Morning:run',
+      'Evening:stretch',
+      'Anytime:Read,Call',
+    ]);
+  });
+
+  it('puts everything after noon in the second half', () => {
+    expect(groupDayPlans(items(), 'halves', []).map((g) => g.label)).toEqual(['Morning', 'Afternoon', 'Anytime']);
+  });
+
+  it('groups by the first identity a plan serves', () => {
+    expect(
+      groupDayPlans(items(), 'identities', [
+        { id: 'runner', name: 'Runner' },
+        { id: 'writer', name: 'Writer' },
+      ]).map((g) => `${g.label}:${g.items.map((i) => i.title).join(',')}`),
+    ).toEqual(['Runner:run,stretch,Read', 'Writer:Call']);
+  });
+
+  it('keeps a list in position order, timed or not', () => {
+    const plans = [session('run', wed, '18:00', { position: 0 }), intention('Read', wed, { position: 1 }), session('stretch', wed, '07:00', { position: 2 })];
+    const d = data({ plans, systems: [system('run', 'weekly', 3), system('stretch', 'daily')], systemIdentities: [sysLink('run', 'runner'), sysLink('stretch', 'runner')] });
+    expect(orderedDayPlan(wed, d, 'list').map((i) => i.title)).toEqual(['run', 'Read', 'stretch']);
+    expect(groupDayPlans(orderedDayPlan(wed, d, 'list'), 'list', [])[0].items.map((i) => i.title)).toEqual(['run', 'Read', 'stretch']);
+  });
+
+  it('uses custom section starts, and falls back when the JSON is empty', () => {
+    const sections = parseCustomSections(JSON.stringify([{ id: 'early', name: 'Early', start: '06:00' }, { id: 'late', name: 'Late', start: '16:00' }]));
+    expect(sections.map((s) => s.name)).toEqual(['Early', 'Late']);
+    expect(groupDayPlans(items(), 'custom', [], JSON.stringify(sections)).map((g) => `${g.label}:${g.items.map((i) => i.title).join(',')}`)).toEqual([
+      'Early:run',
+      'Late:stretch',
+      'Anytime:Read,Call',
+    ]);
+    expect(parseCustomSections('nope').map((s) => s.name)).toEqual(['Morning', 'Afternoon', 'Evening']);
+  });
+});
+
+describe('timeSlots', () => {
+  it('offers the day’s sections, and keeps a time that already belongs there', () => {
+    expect(timeSlots('thirds').map((s) => s.label)).toEqual(['Morning', 'Afternoon', 'Evening', 'Anytime']);
+    expect(timeSlots('list')).toEqual([]);
+    const afternoon = timeSlots('thirds').find((s) => s.key === 'Afternoon')!;
+    expect(timeForSlot(afternoon, '07:00', 'thirds')).toBe('13:00');
+    expect(timeForSlot(afternoon, '15:30', 'thirds')).toBe('15:30');
+    expect(timeForSlot(timeSlots('thirds').find((s) => s.key === 'Anytime')!, '15:30', 'thirds')).toBeNull();
+  });
+});
+
+describe('plan trackers', () => {
+  it('reads an intention metric and a system’s step metrics, and leaves skipped plans unclaimed', () => {
+    const write = intention('Draft', wed, { metricId: 'words', amount: 500 });
+    const run = session('run', wed, '07:00');
+    const skipped = session('stretch', wed, '18:00', { status: 'skipped' });
+    const items = dayPlan(wed, data({ plans: [write, run, skipped] }));
+    const steps = [
+      { systemId: 'run', metricId: 'runs' },
+      { systemId: 'run', metricId: null },
+      { systemId: 'stretch', metricId: 'strength' },
+    ];
+    expect(metricIdsForPlan(items.find((i) => i.plan.id === write.id)!, steps)).toEqual(['words']);
+    expect(metricIdsForPlan(items.find((i) => i.plan.id === run.id)!, steps)).toEqual(['runs']);
+    expect([...claimedMetricIds(items, steps)].sort()).toEqual(['runs', 'words']);
   });
 });

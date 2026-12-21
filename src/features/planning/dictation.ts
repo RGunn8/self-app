@@ -1,4 +1,4 @@
-// Saying a task out loud. Speech recognition is a native module, so it's loaded lazily: an app
+// Saying a plan out loud. Speech recognition is a native module, so it's loaded lazily: an app
 // build made before it was added still runs, and the mic just says it needs a new build.
 //
 // Speech is turned into text on the phone whenever the phone can do it, so the audio never leaves

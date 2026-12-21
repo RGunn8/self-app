@@ -1,7 +1,8 @@
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { File, Paths } from 'expo-file-system';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { Alert, Switch, Text } from 'react-native';
+import { Alert, Switch, Text, View } from 'react-native';
 
 import { AccountSection } from '@/features/account/components/AccountSection';
 import { ProSection } from '@/features/billing/components/ProSection';
@@ -9,17 +10,66 @@ import { identitiesRepo } from '@/features/identities/repo';
 import { HOURS_MAX, HOURS_MIN } from '@/features/planning/budget';
 import { setDefaultHours, useDefaultHours } from '@/features/planning/budgetStore';
 import { TimeChoice } from '@/features/planning/components/TimeChoice';
+import {
+  type CustomSection,
+  DAY_LAYOUTS,
+  dayLayoutOf,
+  formatTime,
+  parseCustomSections,
+  stringifyCustomSections,
+} from '@/features/planning/domain';
 import { setPlanReminders } from '@/features/planning/reminders';
 import { pickAndRestore, shareBackup } from '@/features/settings/backup';
 import { settingsRepo } from '@/features/settings/repo';
 import { CheckinSchedule } from '@/features/week/components/CheckinSchedule';
 import { requestCheckinPermission, scheduleWeeklyCheckin } from '@/features/week/notifications';
 import { toast } from '@/shared/components/toast';
-import { CountStepper, HeaderAction, ListRow, NavHeader, RowBlock, RowGroup, Screen, Segmented } from '@/shared/components/ui';
+import { Chip, CountStepper, HeaderAction, Input, ListRow, NavHeader, Row, RowBlock, RowGroup, Screen, Segmented } from '@/shared/components/ui';
 import { clearAll, seedDemo } from '@/shared/db/seed';
 import { dayKey } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { useTheme } from '@/shared/theme';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const toDate = (time: string) => {
+  const [h, m] = time.split(':').map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d;
+};
+
+function CustomSections({ sections, onChange }: { sections: CustomSection[]; onChange: (next: CustomSection[]) => void }) {
+  const p = useTheme();
+  const save = (next: CustomSection[]) => onChange(next);
+  return (
+    <View className="gap-3">
+      {sections.map((s, i) => (
+        <View key={s.id} className="gap-2 rounded-md bg-card px-3 py-3">
+          <Input value={s.name} onChangeText={(name) => save(sections.map((x, j) => (j === i ? { ...x, name } : x)))} placeholder="Section name" />
+          <Row className="justify-between">
+            <Text className="font-body-semibold text-caption text-muted">Starts {formatTime(s.start)}</Text>
+            <DateTimePicker
+              value={toDate(s.start)}
+              mode="time"
+              display="compact"
+              minuteInterval={5}
+              onChange={(_, d) => d && save(sections.map((x, j) => (j === i ? { ...x, start: `${pad(d.getHours())}:${pad(d.getMinutes())}` } : x)))}
+              accentColor={p.accent}
+              themeVariant={p.scheme}
+            />
+          </Row>
+          {sections.length > 1 ? (
+            <HeaderAction label="Remove" onPress={() => save(sections.filter((_, j) => j !== i))} />
+          ) : null}
+        </View>
+      ))}
+      <Chip
+        label="+ Add a section"
+        onPress={() => save([...sections, { id: `s${Date.now()}`, name: 'New section', start: '12:00' }])}
+      />
+    </View>
+  );
+}
 
 function csvCell(v: unknown) {
   const s = v === null || v === undefined ? '' : String(v);
@@ -31,6 +81,8 @@ export default function SettingsScreen() {
   const s = useData();
   const st = s.settings;
   const hours = useDefaultHours();
+  const layout = dayLayoutOf(st.dayLayout);
+  const sections = parseCustomSections(st.daySections);
   const archived = s.identities.filter((i) => i.archivedAt !== null);
 
   const update = (patch: Parameters<typeof settingsRepo.update>[0]) => {
@@ -90,6 +142,16 @@ export default function SettingsScreen() {
             sub="How much time a day can hold for plans. You can change it for one day when you plan that day."
             right={<CountStepper value={hours} min={HOURS_MIN} max={HOURS_MAX} onChange={setDefaultHours} noun="hours" />}
           />
+        ) : null}
+        {st.planningEnabled ? (
+          <RowBlock label="How the day is sectioned" help={DAY_LAYOUTS.find((x) => x.key === layout)?.help}>
+            <Row className="flex-wrap">
+              {DAY_LAYOUTS.map((x) => (
+                <Chip key={x.key} label={x.label} selected={layout === x.key} onPress={() => update({ dayLayout: x.key })} />
+              ))}
+            </Row>
+            {layout === 'custom' ? <CustomSections sections={sections} onChange={(next) => update({ daySections: stringifyCustomSections(next) })} /> : null}
+          </RowBlock>
         ) : null}
         <RowBlock
           label="Lock today’s targets"

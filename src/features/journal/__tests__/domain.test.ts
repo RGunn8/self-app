@@ -106,7 +106,7 @@ describe('filterEntries', () => {
     expect(ids({ tags: ['runner', 'writer'] })).toEqual(['a', 'c']);
     expect(ids({ tags: ['untagged'] })).toEqual(['b']);
   });
-  it('splits notes from ones made into tasks', () => {
+  it('splits notes from ones made into plans', () => {
     expect(ids({ type: 'tasks' })).toEqual(['b']);
     expect(ids({ type: 'notes' })).toEqual(['a', 'c']);
   });

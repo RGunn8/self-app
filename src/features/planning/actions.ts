@@ -78,3 +78,11 @@ export function removePlan(item: PlanItem) {
   plansRepo.remove(item.plan.id);
   toast(`Removed: ${item.title}`, { label: 'Undo', onPress: () => plansRepo.restore(item.plan.id) });
 }
+
+/** Put a captured line on a day as an intention. Needs an identity; falls back to the first live one. */
+export function addCapturedPlan(input: { title: string; day: string; time: string | null; identityId: string | null }): string | null {
+  const live = useData.getState().identities.filter((i) => i.archivedAt === null);
+  const identityId = input.identityId && live.some((i) => i.id === input.identityId) ? input.identityId : (live[0]?.id ?? null);
+  if (!identityId || !input.title.trim()) return null;
+  return plansRepo.addIntention({ day: input.day, time: input.time, identityId, title: input.title, metricId: null, amount: null });
+}

@@ -60,6 +60,24 @@ describe('intendedVsActual', () => {
     expect(rows[0].behind).toBe(true);
     expect(rows[1].behind).toBe(true);
     expect(rows[1].actual).toBe('3 runs');
+    expect(rows[1].identityId).toBe('runner');
+  });
+
+  it('keeps a shared tracker under each live identity', () => {
+    const rows = intendedVsActual(
+      [run],
+      [
+        { metricId: 'run', identityId: 'runner' },
+        { metricId: 'run', identityId: 'parent' },
+      ],
+      [
+        { id: 'runner', name: 'Runner', archivedAt: null },
+        { id: 'parent', name: 'Parent', archivedAt: null },
+      ],
+      () => [{ metricId: 'run', value: 1, day: '2026-12-18' }],
+      '2026-12-18',
+    );
+    expect(rows.map((r) => r.identityId).sort()).toEqual(['parent', 'runner']);
   });
 });
 
@@ -70,6 +88,7 @@ describe('weekHonesty', () => {
       [
         {
           metric: write,
+          identityId: 'writer',
           identityName: 'Writer',
           intended: '3 h this week',
           actual: '0.4 h',

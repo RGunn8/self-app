@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native';
 
 import { budgetNote, type Load } from '@/features/planning/budget';
-import { formatMins } from '@/features/tasks/domain';
+import { formatMins } from '@/features/planning/mins';
 import { SegmentBar } from '@/shared/components/charts';
 import { Row } from '@/shared/components/ui';
 import { useData } from '@/shared/store/data';

@@ -3,7 +3,7 @@
 // A tracker is a metric; its kind is read from what it already stores, so nothing new is saved.
 import { aggregate, type EntryPoint, formatAmount, formatValue, type MetricDef, periodStart } from '@/features/metrics/domain';
 import { normalizeSpoken } from '@/features/planning/voicePlan';
-import { formatMins } from '@/features/tasks/domain';
+import { formatMins } from '@/features/planning/mins';
 import { addDays, weekStart } from '@/shared/lib/dates';
 
 export type TrackerKind = 'number' | 'time' | 'money' | 'yesno';

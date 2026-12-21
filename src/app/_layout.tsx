@@ -195,11 +195,7 @@ function App() {
                 <Stack.Screen name="plan/[day]" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="plan/voice/[day]" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="plan/edit/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
-                <Stack.Screen name="goal-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
-                <Stack.Screen name="goal/[id]" />
-                <Stack.Screen name="project-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
-                <Stack.Screen name="project/[id]" />
-                <Stack.Screen name="task/[id]" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
+                <Stack.Screen name="plan/time/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="tracker-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
                 <Stack.Screen name="plan/guide" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/week/[weekStart]" options={{ presentation: 'modal' }} />
@@ -211,7 +207,6 @@ function App() {
                 <Stack.Screen name="day/[day]/index" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="day/[day]/start" options={{ ...sheet, sheetAllowedDetents: [0.75, 0.95] }} />
                 <Stack.Screen name="day/[day]/review" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
-                <Stack.Screen name="add" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="log" options={{ ...sheet, sheetAllowedDetents: [0.62, 0.92] }} />
                 <Stack.Screen name="add-tracker" options={{ ...sheet, sheetAllowedDetents: [0.62, 0.92] }} />
                 <Stack.Screen name="entry/[id]" options={{ ...sheet, sheetAllowedDetents: [0.7] }} />

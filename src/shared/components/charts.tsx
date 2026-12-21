@@ -316,17 +316,48 @@ export function WeekBars({ values, color, track, height = 36, label }: { values:
   );
 }
 
-/** 7 × 4 grid of the last 28 days. No streak number, by design. */
-export function DotGrid({ days, color, track }: { days: { day: string; done: boolean }[]; color: string; track: string }) {
+/** 7 × 4 grid of the last 28 days. Full, minimum, miss and idle stay distinct. No streak number, by design. */
+export function DotGrid({
+  days,
+  color,
+  track,
+  miss,
+}: {
+  days: { day: string; done: boolean; mark?: 'full' | 'minimum' | 'miss' | 'idle' }[];
+  color: string;
+  track: string;
+  miss?: string;
+}) {
   const [w, setW] = useState(0);
   const gap = 8;
   const size = w ? (w - 6 * gap) / 7 : 0;
+  const fill = (d: (typeof days)[number]) => {
+    const mark = d.mark ?? (d.done ? 'full' : 'idle');
+    if (mark === 'full') return color;
+    if (mark === 'minimum') return track;
+    if (mark === 'miss') return miss ?? track;
+    return track;
+  };
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} className="flex-row flex-wrap" style={{ gap }}>
       {size > 0 &&
-        days.map((d) => (
-          <View key={d.day} className="rounded-pill" style={{ width: size, height: Math.min(size, 28), backgroundColor: d.done ? color : track }} />
-        ))}
+        days.map((d) => {
+          const mark = d.mark ?? (d.done ? 'full' : 'idle');
+          return (
+            <View
+              key={d.day}
+              className="rounded-pill"
+              style={{
+                width: size,
+                height: Math.min(size, 28),
+                backgroundColor: fill(d),
+                borderWidth: mark === 'minimum' || mark === 'miss' ? 2 : 0,
+                borderColor: mark === 'minimum' ? color : mark === 'miss' ? (miss ?? color) : 'transparent',
+                opacity: mark === 'idle' ? 0.55 : 1,
+              }}
+            />
+          );
+        })}
     </View>
   );
 }

@@ -5,10 +5,11 @@ import { CalendarHeart, Check, Moon, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { useTrackRows } from '@/features/metrics/components/TrackSection';
 import { completeIntention, openSession, skipPlan } from '@/features/planning/actions';
 import { useSystemMins } from '@/features/planning/budgetStore';
-import { formatTime, type PlanItem, type PlanningPrompt } from '@/features/planning/domain';
-import { formatMins } from '@/features/tasks/domain';
+import { formatTime, metricIdsForPlan, type PlanItem, type PlanningPrompt } from '@/features/planning/domain';
+import { formatMins } from '@/features/planning/mins';
 import { Card, Chip, ICON_STROKE, Overline, Row } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
 import { useData } from '@/shared/store/data';
@@ -65,13 +66,19 @@ export function WeekPromptCard({ prompt, today: t, onDismiss }: { prompt: Extrac
 export function NextWinCard({ item, earlier }: { item: PlanItem; earlier: boolean }) {
   const p = useTheme();
   const identities = useData((s) => s.identities);
-  const metric = useData((s) => (item.plan.metricId ? s.metrics.find((m) => m.id === item.plan.metricId) : undefined));
+  const steps = useData((s) => s.steps);
+  const tracks = useTrackRows();
   const who = item.identityIds.map((id) => identities.find((i) => i.id === id)).filter((i) => i !== undefined);
   const acc = accentFor(p, who[0]?.accent);
   const systemMins = useSystemMins();
   const mins = item.kind === 'system' ? systemMins(item.plan.systemId) : null;
   const kicker = `${earlier ? `From earlier · ${formatTime(item.time!)}` : `Next win · ${item.time ? formatTime(item.time) : 'anytime'}`}${mins ? ` · ${formatMins(mins)}` : ''}`;
-  const sub = [who.map((i) => i.name).join(' · '), metric && item.plan.amount !== null ? `logs ${item.plan.amount} ${metric.unit}` : null].filter(Boolean).join(' · ');
+  const trackLine = metricIdsForPlan(item, steps)
+    .map((id) => tracks.find((r) => r.m.id === id))
+    .filter((r) => r !== undefined)
+    .map((r) => (r.status.loggedToday ? `${r.m.name} · ${r.status.todayLine}` : `${r.m.name} · ${r.status.line}`))
+    .join(' · ');
+  const sub = [who.map((i) => i.name).join(' · '), trackLine || null].filter(Boolean).join(' · ');
   return (
     <Card className="gap-2.5 p-[18px]">
       <Pressable
@@ -125,7 +132,7 @@ export interface CarryRow {
   options: { label: string; onPress: () => void }[];
 }
 
-/** What didn't happen: yesterday's plans and unfinished tasks. Each gets one decision; none carry over on their own. */
+/** What didn't happen: yesterday's plans. Each gets one decision; none carry over on their own. */
 export function CarryCard({ rows }: { rows: CarryRow[] }) {
   return (
     <View className="gap-3 rounded-md border-[1.5px] border-dashed border-field-border px-4 py-3.5">

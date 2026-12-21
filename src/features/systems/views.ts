@@ -1,7 +1,7 @@
 // Derived, read-only system views over the snapshot. Nothing here is stored.
 import { useMemo } from 'react';
 
-import { adherence, type Adherence } from '@/features/systems/domain';
+import { adherence, type Adherence, completionLevel, minimumOf, recoveryFor, type RecoveryData } from '@/features/systems/domain';
 import { today } from '@/shared/lib/dates';
 import { type Snapshot, useData } from '@/shared/store/data';
 
@@ -12,27 +12,51 @@ export interface SystemView {
   completionDays: string[];
   adherence: Adherence;
   todayCompletion: Snapshot['completions'][number] | undefined;
+  minimum: string;
+  returnDay: boolean;
+  missedTwice: boolean;
 }
+
+export const recoveryDataOf = (s: Snapshot): RecoveryData => ({
+  systems: s.systems,
+  systemIdentities: s.systemIdentities,
+  completions: s.completions,
+  identities: s.identities,
+  pauses: s.pauses,
+  plans: s.plans,
+});
 
 export function useSystemViews(identityId?: string): SystemView[] {
   const s = useData();
   return useMemo(() => {
     const t = today();
+    const data = recoveryDataOf(s);
     return s.systems
       .map((system) => {
         const identityIds = s.systemIdentities.filter((x) => x.systemId === system.id).map((x) => x.identityId);
         const completions = s.completions.filter((c) => c.systemId === system.id);
         const completionDays = [...new Set(completions.map((c) => c.date))];
+        const steps = s.steps.filter((st) => st.systemId === system.id);
+        const recovery = recoveryFor(system, data, t);
         return {
           system,
-          steps: s.steps.filter((st) => st.systemId === system.id),
+          steps,
           identityIds,
           completionDays,
-          adherence: adherence(system, completionDays, t),
+          adherence: adherence(system, completionDays, t, {
+            levels: recovery.levels,
+            expectedDays: recovery.expected,
+            returnRate: recovery.stats,
+          }),
           todayCompletion: completions.find((c) => c.date === t),
+          minimum: minimumOf(system, steps),
+          returnDay: recovery.returnDay,
+          missedTwice: recovery.missedTwice,
         };
       })
       .filter((v) => !identityId || v.identityIds.includes(identityId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.version, identityId]);
 }
+
+export const todayLevel = (view: SystemView) => completionLevel(view.todayCompletion);

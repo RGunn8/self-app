@@ -8,9 +8,9 @@ import { parseCapture, stripTags } from '@/features/journal/domain';
 import { journalRepo } from '@/features/journal/repo';
 import { logEntry } from '@/features/logging/actions';
 import { parseLog } from '@/features/metrics/trackers';
+import { addCapturedPlan } from '@/features/planning/actions';
 import { formatTime } from '@/features/planning/domain';
-import { formatMins } from '@/features/tasks/domain';
-import { tasksRepo } from '@/features/tasks/repo';
+import { formatMins } from '@/features/planning/mins';
 import { toast } from '@/shared/components/toast';
 import { ICON_STROKE, Overline, Pill, Row } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
@@ -23,16 +23,16 @@ const ABOVE_TAB_BAR = layout.tabBarHeight + space.md;
 /** The gap kept between the bar and the keyboard. */
 const ABOVE_KEYBOARD = space.sm;
 
-/** Where a new task landed, for the toast: "today at 2:00 PM", "Someday". */
+/** Where a new plan landed, for the toast: "today at 2:00 PM". */
 export const whenWords = (day: string | null, time: string | null, today: string) =>
-  day === null ? 'Someday' : `${dayWord(day, today).toLowerCase()}${time ? ` at ${formatTime(time)}` : ''}`;
+  `${dayWord(day ?? today, today).toLowerCase()}${time ? ` at ${formatTime(time)}` : ''}`;
 
 export const dayWord = (day: string, today: string) => (day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : fmt.dowShort(day));
 
 /**
  * The line at the bottom of Today and the Journal. Whatever you type is a note. When it reads like
  * something you did ("ran 3 miles") it offers to log it to that tracker; when it reads like something
- * to do ("call mom tomorrow 2pm 20m #parent") it offers to make it a task.
+ * to do ("call mom tomorrow 2pm 20m #parent") it offers to make it a plan.
  */
 export function CaptureBar() {
   const p = useTheme();
@@ -66,10 +66,12 @@ export function CaptureBar() {
     if (!log || !logMetric) return;
     if (logEntry(logMetric, log.value)) clear();
   };
-  const addTask = () => {
+  const addPlan = () => {
     if (!capture) return;
-    tasksRepo.add({ title: capture.title, mins: capture.mins, day: capture.day, time: capture.time, identityIds: capture.identityId ? [capture.identityId] : [], link: null });
-    toast(`Task added · ${whenWords(capture.day, capture.time, today)}`);
+    const day = capture.day ?? today;
+    const id = addCapturedPlan({ title: capture.title, day, time: capture.time, identityId: capture.identityId });
+    if (!id) return;
+    toast(`Plan added · ${whenWords(day, capture.time, today)}`);
     clear();
   };
 
@@ -99,17 +101,17 @@ export function CaptureBar() {
         ) : null}
         {capture ? (
           <View className="gap-2.5 rounded-md bg-card px-3.5 py-3" style={elevation.lg}>
-            <Overline>Looks like a task</Overline>
+            <Overline>Looks like a plan</Overline>
             <Text className="font-body-bold text-[15px] leading-5 text-ink">{capture.title}</Text>
             <Row className="flex-wrap gap-1.5">
-              <Pill label={capture.day ? dayWord(capture.day, today) : 'Someday'} bg={p.chip} fg={p.text} />
+              <Pill label={dayWord(capture.day ?? today, today)} bg={p.chip} fg={p.text} />
               {capture.time ? <Pill label={formatTime(capture.time)} bg={p.chip} fg={p.text} /> : null}
-              <Pill label={capture.mins !== null ? formatMins(capture.mins) : 'No estimate'} bg={p.chip} fg={p.text} />
+              {capture.mins !== null ? <Pill label={formatMins(capture.mins)} bg={p.chip} fg={p.text} /> : null}
               {who ? <Pill label={who.name} bg={accentFor(p, who.accent).tint} fg={accentFor(p, who.accent).deep} /> : null}
             </Row>
             <Row>
-              <Pressable onPress={addTask} accessibilityRole="button" className="h-10 flex-1 items-center justify-center rounded-pill bg-accent active:bg-accent-pressed">
-                <Text className="font-heading text-[15px] leading-[18px] text-on-accent">Add task</Text>
+              <Pressable onPress={addPlan} accessibilityRole="button" className="h-10 flex-1 items-center justify-center rounded-pill bg-accent active:bg-accent-pressed">
+                <Text className="font-heading text-[15px] leading-[18px] text-on-accent">Add plan</Text>
               </Pressable>
               <Pressable onPress={saveNote} accessibilityRole="button" className="h-10 flex-1 items-center justify-center rounded-pill border-[1.5px] border-field-border active:bg-chip">
                 <Text className="font-body-bold text-[14px] leading-[18px] text-ink">Save as note</Text>
@@ -126,7 +128,7 @@ export function CaptureBar() {
             returnKeyType="done"
             placeholder={planning ? 'Log “ran 3 miles”, a note, or “call mom 2pm”' : 'Log “ran 3 miles”, or jot a note'}
             placeholderTextColor={p.neutral[500]}
-            accessibilityLabel="Log, note or task"
+            accessibilityLabel="Log, note or plan"
             className="h-11 flex-1 py-0 font-body-semibold text-[15px] text-ink"
           />
           <Pressable

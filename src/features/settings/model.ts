@@ -27,6 +27,10 @@ export const settingsFields = v.object({
   planLockTime: v.optional(nullable(v.string())),
   /** Opt-in: an encouraging evening notification when the week is going badly. */
   toughWeekNudges: v.optional(v.boolean()),
+  /** How Today and the day view section the day's plans. */
+  dayLayout: v.optional(v.union(v.literal('thirds'), v.literal('halves'), v.literal('identities'), v.literal('list'), v.literal('custom'))),
+  /** Custom day sections as JSON: [{ id, name, start }]. Null uses the default morning/afternoon/evening. */
+  daySections: v.optional(nullable(v.string())),
   updatedAt: v.number(),
 });
 
@@ -52,5 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startTab: 'identities',
   planLockTime: '12:00',
   toughWeekNudges: false,
+  dayLayout: 'thirds',
+  daySections: null,
   updatedAt: 0,
 };

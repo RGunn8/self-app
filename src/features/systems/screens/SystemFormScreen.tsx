@@ -6,7 +6,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { setSystemMins, useSystemMins } from '@/features/planning/budgetStore';
 import type { Frequency } from '@/features/systems/model';
-import { ESTIMATES, formatMins } from '@/features/tasks/domain';
+import { ESTIMATES, formatMins } from '@/features/planning/mins';
 import { systemsRepo } from '@/features/systems/repo';
 import { Button, Chip, Field, HeaderAction, ICON_STROKE, Input, KEYBOARD_OFFSET, KeyboardBar, NavHeader, Note, Row, Segmented } from '@/shared/components/ui';
 import { useData } from '@/shared/store/data';
@@ -27,6 +27,7 @@ export default function SystemForm() {
   const existing = s.systems.find((x) => x.id === systemId);
   const [name, setName] = useState(existing?.name ?? '');
   const [cue, setCue] = useState(existing?.cue ?? '');
+  const [minimum, setMinimum] = useState(existing?.minimum ?? '');
   const [frequency, setFrequency] = useState<Frequency>(existing?.frequency ?? 'weekly');
   const systemMins = useSystemMins();
   const [mins, setMins] = useState<number | null>(() => systemMins(systemId));
@@ -75,6 +76,7 @@ export default function SystemForm() {
       {
         name,
         cue,
+        minimum,
         frequency,
         timesPerWeek: times,
         identityIds: ids,
@@ -110,6 +112,9 @@ export default function SystemForm() {
         </Field>
         <Field label="When does it start?" help="A cue ties the routine to something that already happens.">
           <Input value={cue} onChangeText={setCue} placeholder="After dinner, when the 9:30 alarm goes off" />
+        </Field>
+        <Field label="Smallest version that still counts" help="On a bad day this is the whole system. Leave it blank to use the first step.">
+          <Input value={minimum} onChangeText={setMinimum} placeholder="Run 10 minutes" />
         </Field>
         <Field label="How often?">
           <Segmented

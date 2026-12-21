@@ -66,6 +66,17 @@ describe('optional columns', () => {
     expect(row).toMatchObject({ planningEnabled: true, userName: null });
   });
 
+  it('leaves out a system minimum and completion level an older backup lacks', () => {
+    const tables = fromBackupTables(
+      buildBackup({
+        systems: [{ id: 's', created_at: 1, updated_at: 1, deleted_at: null, name: 'Run', description: null, cue: 'After coffee', frequency: 'weekly', times_per_week: 3 }],
+        system_completions: [{ id: 'c', created_at: 1, updated_at: 1, deleted_at: null, system_id: 's', date: '2026-09-01' }],
+      }),
+    );
+    expect(tables.systems![0]).not.toHaveProperty('minimum');
+    expect(tables.system_completions![0]).not.toHaveProperty('level');
+  });
+
   it('restores a version 12 backup, dropping the old won/lost call', () => {
     const backup: Backup = { app: APP_ID, schema: 12, exportedAt: 1, tables: { days: [{ id: 'd', created_at: 1, updated_at: 1, deleted_at: null, day: '2026-09-01', intention: 'Run', focus_identity_id: null, started_at: 1, result: 'lost', reflection: null, reviewed_at: 1 }] } };
     const parsed = parseBackup(JSON.stringify(backup));

@@ -1,15 +1,15 @@
 import { type BudgetItem, budgetNote, dayLoad } from '@/features/planning/budget';
 
-const item = (over: Partial<BudgetItem>): BudgetItem => ({ kind: 'task', mins: null, identityId: null, done: false, ...over });
+const item = (over: Partial<BudgetItem>): BudgetItem => ({ kind: 'system', mins: null, identityId: null, done: false, ...over });
 
 describe('dayLoad', () => {
-  it('adds up sessions and tasks, and takes nothing for intentions', () => {
+  it('adds up sessions, and takes nothing for intentions', () => {
     const load = dayLoad([item({ kind: 'system', mins: 45, identityId: 'r' }), item({ kind: 'intention' }), item({ mins: 20 })]);
     expect(load.mins).toBe(65);
     expect(load.unestimated).toBe(0);
   });
 
-  it('counts sessions and tasks without an estimate, but not intentions', () => {
+  it('counts sessions without an estimate, but not intentions', () => {
     expect(dayLoad([item({ kind: 'system' }), item({}), item({ kind: 'intention' }), item({ mins: 10 })])).toMatchObject({ mins: 10, unestimated: 2 });
   });
 

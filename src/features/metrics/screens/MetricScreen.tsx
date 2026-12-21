@@ -123,6 +123,7 @@ export default function MetricScreen() {
         </Text>
       </View>
 
+      <ListRow title="History" sub="Calendar of every day this was logged" onPress={() => router.push({ pathname: '/metric/[id]/calendar', params: { id: metric.id, ...(fromIdentityId ? { fromIdentityId } : {}) } })} />
       <ListRow title="All entries" sub={`${count} ${count === 1 ? 'entry' : 'entries'}`} onPress={() => router.push(`/metric/${metric.id}/entries`)} />
 
       <Card className="gap-2">

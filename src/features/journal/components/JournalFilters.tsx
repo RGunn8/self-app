@@ -171,7 +171,7 @@ export function JournalFilters({
                 options={[
                   { key: 'all', label: 'All' },
                   { key: 'notes', label: 'Notes' },
-                  { key: 'tasks', label: 'Became tasks' },
+                  { key: 'tasks', label: 'Became plans' },
                 ]}
                 value={filter.type}
                 onChange={(type) => set({ type })}
@@ -200,7 +200,7 @@ export function JournalFilters({
           {filter.tags.map((t) => (
             <ActiveChip key={t} label={nameOf(t)} onClear={() => toggleTag(t)} />
           ))}
-          {filter.type !== 'all' ? <ActiveChip label={filter.type === 'tasks' ? 'Became tasks' : 'Notes only'} onClear={() => set({ type: 'all' })} /> : null}
+          {filter.type !== 'all' ? <ActiveChip label={filter.type === 'tasks' ? 'Became plans' : 'Notes only'} onClear={() => set({ type: 'all' })} /> : null}
         </Row>
       ) : null}
     </View>

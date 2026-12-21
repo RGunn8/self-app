@@ -30,9 +30,11 @@ export const BACKUP_TABLES = [...DATA_TABLES, 'settings'] as const;
 /**
  * The schema version this build writes and reads. 1–9 were SQLite migrations; 10 moved to Convex
  * and added days; 11 added day_goals; 12 added the plan lock and tough-week settings; 13 replaced a
- * day's won/lost with steps forward and added identity_steps. Bump it when a table or column is added.
+ * day's won/lost with steps forward and added identity_steps; 14 added a system's minimum and
+ * whether a completion was the full system or that minimum; 15 added how the day is sectioned.
+ * Bump it when a table or column is added.
  */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 15;
 
 type Cell = string | number | null;
 export type Row = Record<string, Cell>;

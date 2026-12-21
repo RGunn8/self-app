@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { supportersOf } from '@/features/identities/views';
+import { LogCalendar } from '@/features/logging/components/LogCalendar';
 import { formatAmount } from '@/features/metrics/domain';
 import { formatTracker, lastSevenDays, trackerKind, weekAndLast } from '@/features/metrics/trackers';
 import { WeekBars } from '@/shared/components/charts';
-import { Card, HeaderAction, ICON_STROKE, Row } from '@/shared/components/ui';
+import { Card, HeaderAction, ICON_STROKE, Row, Segmented } from '@/shared/components/ui';
 import { weekdayInitial, weekStart } from '@/shared/lib/dates';
 import { pointsOf, useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
@@ -19,11 +21,14 @@ function aimLine(m: Parameters<typeof formatTracker>[0] & { target: number; peri
   return `${m.direction === 'atMost' ? 'limit' : 'aim'} ${amount} ${PERIOD_WORD[m.period]}`;
 }
 
-/** Areas → Trackers: every tracker's week against its aim, the last 7 days, and a Log button. */
+type TrackersView = 'list' | 'calendar';
+
+/** Areas → Trackers: every tracker's week against its aim, or the month's log history. */
 export function TrackersList() {
   const p = useTheme();
   const s = useData();
   const t = s.day;
+  const [view, setView] = useState<TrackersView>('list');
   const rows = s.metrics.map((m) => {
     const pts = pointsOf(s, m.id);
     return { m, who: supportersOf(s, m.id), week: weekAndLast(m, pts, t), days: lastSevenDays(m, pts, t) };
@@ -38,15 +43,28 @@ export function TrackersList() {
         <Text className="font-body-semibold text-caption text-muted">
           {rows.length} {rows.length === 1 ? 'tracker' : 'trackers'} · {logsThisWeek} {logsThisWeek === 1 ? 'log' : 'logs'} this week
         </Text>
-        <HeaderAction label="New tracker" onPress={newTracker} />
+        <Row className="gap-3">
+          <HeaderAction label="History" onPress={() => router.push('/history')} />
+          <HeaderAction label="New tracker" onPress={newTracker} />
+        </Row>
       </Row>
-      {rows.length === 0 ? (
+      <Segmented
+        accessibilityLabel="List or calendar"
+        options={[
+          { key: 'list', label: 'List' },
+          { key: 'calendar', label: 'Calendar' },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      {view === 'calendar' ? <LogCalendar /> : null}
+      {view === 'list' && rows.length === 0 ? (
         <Card className="gap-2 p-5">
           <Text className="font-heading text-heading-card text-ink">Nothing tracked yet</Text>
           <Text className="font-body text-body-sm text-muted">A tracker is a number, time, money or a yes/no you log as you go. Each log is a vote for the identities it serves.</Text>
         </Card>
       ) : null}
-      {rows.map(({ m, who, week, days }) => {
+      {view === 'list' ? rows.map(({ m, who, week, days }) => {
         const acc = accentFor(p, who[0]?.accent);
         return (
           <Card key={m.id} onPress={() => router.push({ pathname: '/metric/[id]', params: { id: m.id } })} className="gap-3">
@@ -84,7 +102,7 @@ export function TrackersList() {
             </View>
           </Card>
         );
-      })}
+      }) : null}
     </View>
   );
 }

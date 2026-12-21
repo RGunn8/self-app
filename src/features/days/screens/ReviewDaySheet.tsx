@@ -11,9 +11,6 @@ import { useDayEvidence, useDayRecord, useIdentitySteps, useSuggestedSteps } fro
 import { letGo, moveToTomorrow } from '@/features/planning/actions';
 import { dayPlan, formatTime } from '@/features/planning/domain';
 import { usePlanData } from '@/features/planning/views';
-import { moveTask, removeTask } from '@/features/tasks/actions';
-import { formatMins, tasksOn } from '@/features/tasks/domain';
-import { useTasks } from '@/features/tasks/store';
 import { Avatar, Button, Card, Chip, Field, Input, KeyboardBar, Overline, Pill, Row, Screen, StepHeader } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
 import { addDays, fmt, parseDay, today } from '@/shared/lib/dates';
@@ -44,10 +41,6 @@ export default function ReviewDaySheet() {
   const plans = useMemo(() => dayPlan(day, planData), [day, planData]);
   const kept = plans.filter((i) => i.status === 'done');
   const open = plans.filter((i) => i.status === 'planned');
-  const allTasks = useTasks();
-  const tasks = useMemo(() => tasksOn(allTasks, day), [allTasks, day]);
-  const doneTasks = tasks.filter((x) => x.status === 'done');
-  const openTasks = tasks.filter((x) => x.status === 'open');
   // Open loops and tomorrow only make sense while closing today; an earlier day goes straight to the rating.
   const steps: Step[] = ['look', ...(planning && isToday ? (['loops'] as const) : []), 'feel', ...(isToday ? (['tomorrow'] as const) : []), 'done'];
   const [at, setAt] = useState(0);
@@ -71,11 +64,11 @@ export default function ReviewDaySheet() {
   const votes = live
     .map((i) => ({
       identity: i,
-      n: kept.filter((k) => k.identityIds.includes(i.id)).length + doneTasks.filter((x) => x.identityIds.includes(i.id)).length + evidence.wins.filter((w) => w.identityId === i.id).length,
+      n: kept.filter((k) => k.identityIds.includes(i.id)).length + evidence.wins.filter((w) => w.identityId === i.id).length,
     }))
     .filter((v) => v.n > 0)
     .sort((a, b) => b.n - a.n);
-  const winCount = kept.length + doneTasks.length + evidence.wins.length;
+  const winCount = kept.length + evidence.wins.length;
   const tomorrowFirst = useMemo(() => dayPlan(tomorrow, planData).filter((i) => i.status === 'planned')[0], [tomorrow, planData]);
 
   const toggle = (id: string) =>
@@ -161,19 +154,6 @@ export default function ReviewDaySheet() {
                     </View>
                   </Row>
                 ))}
-                {doneTasks.map((x) => (
-                  <Row key={x.id} className="gap-3 rounded-md bg-card px-4 py-3">
-                    <View className="h-6 w-6 items-center justify-center rounded-full" style={{ backgroundColor: x.identityIds[0] ? accentOf(x.identityIds[0]).base : p.neutral[600] }}>
-                      <Check size={14} color={p.onAccent} strokeWidth={3} />
-                    </View>
-                    <View className="flex-1">
-                      <Text className="font-body-bold text-[15px] text-ink">{x.title}</Text>
-                      <Text numberOfLines={1} className="font-body text-caption text-muted">
-                        {['Task', ...x.identityIds.map((id) => identities.find((i) => i.id === id)?.name)].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                  </Row>
-                ))}
                 {evidence.wins.map((w, i) => (
                   <Row key={i} className="gap-2.5 px-1">
                     <View className="h-2 w-2 rounded-full" style={{ backgroundColor: accentOf(w.identityId).base }} />
@@ -217,20 +197,7 @@ export default function ReviewDaySheet() {
                 </Row>
               </View>
             ))}
-            {openTasks.map((c) => (
-              <View key={c.id} className="gap-2.5 rounded-md bg-card px-4 py-3.5">
-                <Text className="font-body-bold text-[15px] text-ink">
-                  {c.title}
-                  {c.mins !== null ? <Text className="font-body-semibold text-muted"> · {formatMins(c.mins)}</Text> : null}
-                </Text>
-                <Row className="flex-wrap gap-1.5">
-                  <Chip label="Tomorrow" onPress={() => moveTask(c, tomorrow)} />
-                  <Chip label="Someday" onPress={() => moveTask(c, null)} />
-                  <Chip label="Let go" onPress={() => removeTask(c)} />
-                </Row>
-              </View>
-            ))}
-            {open.length + openTasks.length === 0 ? (
+            {open.length === 0 ? (
               <Card>
                 <Text className="font-body text-body-sm text-muted">Nothing left open. That’s a clean finish.</Text>
               </Card>

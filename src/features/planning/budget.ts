@@ -1,7 +1,6 @@
 // The day's hour budget, as pure logic: how much time what's on a day adds up to, against the
-// hours the day can hold. System sessions use their system's estimate and tasks their own;
-// intentions take no time from the budget.
-import { formatMins } from '@/features/tasks/domain';
+// hours the day can hold. System sessions use their system's estimate; intentions take no time.
+import { formatMins } from '@/features/planning/mins';
 
 export const DEFAULT_HOURS = 5;
 export const HOURS_MIN = 1;
@@ -11,7 +10,7 @@ export const HOUR_CHOICES = [2, 3, 4, 5, 6, 7, 8, 10] as const;
 
 /** One thing on a day, as the budget sees it. */
 export interface BudgetItem {
-  kind: 'system' | 'intention' | 'task';
+  kind: 'system' | 'intention';
   /** Its estimate in minutes; null when it has none. */
   mins: number | null;
   /** The identity whose color it takes in the bar; null for none. */
@@ -21,7 +20,7 @@ export interface BudgetItem {
 
 export interface Load {
   mins: number;
-  /** Sessions and tasks with no estimate: they count as nothing, and the bar says so. */
+  /** Sessions with no estimate: they count as nothing, and the bar says so. */
   unestimated: number;
   /** What has time on it, done first, for the bar. */
   parts: { identityId: string | null; mins: number; done: boolean }[];

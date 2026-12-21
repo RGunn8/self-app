@@ -4,10 +4,11 @@ import { useRef } from 'react';
 import { type GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
+import { TrackerLine, useTrackRows } from '@/features/metrics/components/TrackSection';
 import { completeIntention, moveToTomorrow, openSession, removePlan, reopenIntention, skipPlan } from '@/features/planning/actions';
 import { useSystemMins } from '@/features/planning/budgetStore';
-import { formatTime, type PlanItem } from '@/features/planning/domain';
-import { formatMins } from '@/features/tasks/domain';
+import { formatTime, metricIdsForPlan, type PlanItem } from '@/features/planning/domain';
+import { formatMins } from '@/features/planning/mins';
 import { ICON_STROKE, Row } from '@/shared/components/ui';
 import { useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
@@ -26,10 +27,9 @@ function SwipeAction({ label, onPress, strong }: { label: string; onPress: () =>
  * One plan. The circle does it: a session opens its system's checklist, an intention is marked
  * done. The row opens the plan to change its time or day. Swipe for Tomorrow, Not today, Remove.
  */
-export function PlanRow({ item }: { item: PlanItem }) {
+export function PlanRow({ item, embedded, next }: { item: PlanItem; embedded?: boolean; next?: boolean }) {
   const p = useTheme();
   const identities = useData((s) => s.identities);
-  const metric = useData((s) => (item.plan.metricId ? s.metrics.find((m) => m.id === item.plan.metricId) : undefined));
   const who = item.identityIds.map((id) => identities.find((i) => i.id === id)).filter((i) => i !== undefined);
   const acc = accentFor(p, who[0]?.accent);
   const systemMins = useSystemMins();
@@ -54,14 +54,6 @@ export function PlanRow({ item }: { item: PlanItem }) {
     if (done) return reopenIntention(item);
     completeIntention(item);
   };
-  const sub = [
-    item.time ? formatTime(item.time) : 'Anytime',
-    who.map((i) => i.name).join(' · '),
-    metric && item.plan.amount !== null ? `logs ${item.plan.amount} ${metric.unit}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
   return (
     <ReanimatedSwipeable
       friction={2}
@@ -74,39 +66,84 @@ export function PlanRow({ item }: { item: PlanItem }) {
           <SwipeAction label="Remove" strong onPress={() => removePlan(item)} />
         </Row>
       )}>
-      <Row className="gap-3 rounded-md bg-card px-4 py-3" style={skipped ? { opacity: 0.55 } : null}>
+      <Row
+        className={embedded ? 'gap-3 px-4 py-3' : 'gap-3 rounded-md px-4 py-3'}
+        style={[{ backgroundColor: next ? acc.tint : p.card }, skipped ? { opacity: 0.55 } : null]}>
         <Pressable
           onPress={toggle}
           onPressIn={onPressIn}
           onPressOut={onPressOut}
           hitSlop={8}
           accessibilityRole={item.kind === 'system' ? 'button' : 'checkbox'}
-          accessibilityLabel={item.kind === 'system' ? `Open ${item.title}` : item.title}
+          accessibilityLabel={next ? `Next, ${item.title}` : item.kind === 'system' ? `Open ${item.title}` : item.title}
           accessibilityState={item.kind === 'system' ? undefined : { checked: done }}
           className="h-7 w-7 items-center justify-center rounded-full border-2"
           style={{ borderColor: done ? acc.base : acc.base, backgroundColor: done ? acc.base : 'transparent' }}>
           {done ? <Check size={16} color={p.onAccent} strokeWidth={ICON_STROKE} /> : null}
         </Pressable>
-        <Pressable
-          onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: item.plan.id } })}
-          disabled={done}
-          accessibilityRole="button"
-          accessibilityHint="Change time or day"
-          className="flex-1 flex-row items-center gap-2">
+        <View className="flex-1 flex-row items-center gap-2">
           <View className="flex-1 gap-0.5">
-            <Text className={done ? 'font-body-bold text-[15px] text-muted line-through' : 'font-body-bold text-[15px] text-ink'}>{item.title}</Text>
-            <Text numberOfLines={1} className="font-body text-caption text-muted">
-              {sub}
-            </Text>
+            <Pressable
+              onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: item.plan.id } })}
+              disabled={done}
+              accessibilityRole="button"
+              accessibilityHint="Change day or skip">
+              <Text className={done ? 'font-body-bold text-[15px] text-muted line-through' : 'font-body-bold text-[15px] text-ink'}>{item.title}</Text>
+            </Pressable>
+            <Row className="gap-1.5">
+              {next ? (
+                <Text className="font-body-semibold text-caption" style={{ color: acc.deep }}>
+                  Next
+                </Text>
+              ) : null}
+              <Pressable
+                onPress={() => router.push({ pathname: '/plan/time/[id]', params: { id: item.plan.id } })}
+                disabled={done}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Change time for ${item.title}`}
+                className="rounded-pill bg-chip px-2 py-[3px]">
+                <Text className="font-body-semibold text-caption text-ink">{item.time ? formatTime(item.time) : 'Anytime'}</Text>
+              </Pressable>
+              {who.length ? (
+                <Text numberOfLines={1} className="flex-1 font-body text-caption text-muted">
+                  {who.map((i) => i.name).join(' · ')}
+                </Text>
+              ) : null}
+            </Row>
           </View>
           {mins ? (
             <View className="rounded-pill bg-chip px-2 py-[3px]">
               <Text className="font-body-semibold text-caption text-muted">{formatMins(mins)}</Text>
             </View>
           ) : null}
-          {item.kind === 'system' && !done ? <ChevronRight size={18} color={p.textMuted} strokeWidth={ICON_STROKE} /> : null}
-        </Pressable>
+          {item.kind === 'system' && !done ? (
+            <Pressable
+              onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: item.plan.id } })}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${item.title}`}>
+              <ChevronRight size={18} color={p.textMuted} strokeWidth={ICON_STROKE} />
+            </Pressable>
+          ) : null}
+        </View>
       </Row>
     </ReanimatedSwipeable>
+  );
+}
+
+/** A plan, with the trackers it logs sitting on the same card. */
+export function PlanBlock({ item, next }: { item: PlanItem; next?: boolean }) {
+  const steps = useData((s) => s.steps);
+  const rows = useTrackRows();
+  const ids = metricIdsForPlan(item, steps);
+  const attached = item.status === 'skipped' ? [] : ids.map((id) => rows.find((r) => r.m.id === id)).filter((r) => r !== undefined);
+  if (attached.length === 0) return <PlanRow item={item} next={next} />;
+  return (
+    <View className="gap-px overflow-hidden rounded-md bg-divider">
+      <PlanRow item={item} embedded next={next} />
+      {attached.map((row) => (
+        <TrackerLine key={row.m.id} row={row} />
+      ))}
+    </View>
   );
 }

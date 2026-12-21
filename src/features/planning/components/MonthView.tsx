@@ -1,35 +1,22 @@
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight, Flag, FolderOpen, Target } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { useGoals } from '@/features/goals/store';
 import { dayLoad } from '@/features/planning/budget';
 import { budgetItems, useHoursFor, useSystemMins } from '@/features/planning/budgetStore';
 import { dayPlan } from '@/features/planning/domain';
 import { type Heat, heatOf, hoursLabel, monthGrid } from '@/features/planning/month';
 import { usePlanData } from '@/features/planning/views';
-import { useProjects } from '@/features/projects/store';
-import { formatMins, tasksOn } from '@/features/tasks/domain';
-import { useTasks } from '@/features/tasks/store';
-import { Card, ICON_STROKE, Overline, Row } from '@/shared/components/ui';
-import { addMonths, fmt, monthEnd, monthStart, WEEKDAY_INITIALS } from '@/shared/lib/dates';
-import { useData } from '@/shared/store/data';
-import { accentFor, type Palette, useTheme } from '@/shared/theme';
+import { formatMins } from '@/features/planning/mins';
+import { Card, ICON_STROKE, Row } from '@/shared/components/ui';
+import { addMonths, fmt, monthStart, WEEKDAY_INITIALS } from '@/shared/lib/dates';
+import { type Palette, useTheme } from '@/shared/theme';
 
 /** How far ahead the month arrows go. */
 const MONTHS_AHEAD = 6;
 /** The heat map's four steps, as the accent's strength. */
 const STEP_OPACITY = [0, 0.18, 0.36, 0.58, 0.82];
-
-interface Due {
-  key: string;
-  day: string;
-  title: string;
-  kind: 'project' | 'goal' | 'milestone';
-  identityId: string | null;
-  open: () => void;
-}
 
 const monthLabel = (key: string) => `${fmt.month(key)} ${key.slice(0, 4)}`;
 
@@ -40,22 +27,17 @@ function heatColors(p: Palette, heat: Heat) {
 }
 
 /**
- * The month as a heat map: how full each day is against its hours, with what's due.
+ * The month as a heat map: how full each day is against its hours.
  * Tap a day to open it.
  */
 export function MonthView({ t }: { t: string }) {
   const p = useTheme();
   const data = usePlanData();
-  const identities = useData((s) => s.identities);
-  const allTasks = useTasks();
   const systemMins = useSystemMins();
   const hoursFor = useHoursFor();
-  const projects = useProjects();
-  const goals = useGoals();
   const thisMonth = monthStart(t);
   const [ms, setMs] = useState(thisMonth);
   const atEnd = ms >= addMonths(thisMonth, MONTHS_AHEAD);
-  const end = monthEnd(ms);
 
   const weeks = useMemo(() => monthGrid(ms), [ms]);
   const days = useMemo(() => {
@@ -63,40 +45,16 @@ export function MonthView({ t }: { t: string }) {
     for (const day of weeks.flat()) {
       if (!day) continue;
       const items = dayPlan(day, data);
-      const tasks = tasksOn(allTasks, day);
-      const mins = dayLoad(budgetItems(items, tasks, systemMins)).mins;
+      const mins = dayLoad(budgetItems(items, systemMins)).mins;
       const cap = hoursFor(day) * 60;
-      out.set(day, { mins, cap, heat: heatOf(mins, cap), count: items.filter((i) => i.status !== 'skipped').length + tasks.length });
+      out.set(day, { mins, cap, heat: heatOf(mins, cap), count: items.filter((i) => i.status !== 'skipped').length });
     }
     return out;
-  }, [weeks, data, allTasks, systemMins, hoursFor]);
-
-  const due = useMemo(() => {
-    const inMonth = (d: string | null): d is string => d !== null && d >= ms && d <= end;
-    const out: Due[] = [];
-    for (const x of projects) {
-      if (x.doneAt === null && inMonth(x.due)) out.push({ key: `p:${x.id}`, day: x.due, title: x.name, kind: 'project', identityId: x.identityId, open: () => router.push({ pathname: '/project/[id]', params: { id: x.id } }) });
-    }
-    for (const g of goals) {
-      if (g.doneAt !== null) continue;
-      const open = () => router.push({ pathname: '/goal/[id]', params: { id: g.id } });
-      if (inMonth(g.due)) out.push({ key: `g:${g.id}`, day: g.due, title: g.title, kind: 'goal', identityId: g.identityId, open });
-      for (const m of g.milestones) {
-        if (m.doneAt === null && inMonth(m.due)) out.push({ key: `m:${m.id}`, day: m.due, title: m.label, kind: 'milestone', identityId: g.identityId, open });
-      }
-    }
-    return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-  }, [projects, goals, ms, end]);
-  const dueOn = useMemo(() => {
-    const m = new Map<string, Due[]>();
-    for (const d of due) m.set(d.day, [...(m.get(d.day) ?? []), d]);
-    return m;
-  }, [due]);
+  }, [weeks, data, systemMins, hoursFor]);
 
   const total = [...days.values()].reduce((sum, d) => sum + d.mins, 0);
   const over = [...days.values()].filter((d) => d.heat === 'over').length;
   const summary = total === 0 ? 'Nothing with time on it yet' : `${hoursLabel(total)} planned${over ? ` · ${over} ${over === 1 ? 'day' : 'days'} over` : ''}`;
-  const colorOf = (id: string | null) => accentFor(p, identities.find((i) => i.id === id)?.accent).base;
   const defaultCap = hoursFor('default');
 
   return (
@@ -134,7 +92,6 @@ export function MonthView({ t }: { t: string }) {
               {week.map((day, i) => {
                 if (!day) return <View key={i} className="h-[52px] flex-1" />;
                 const d = days.get(day)!;
-                const dues = dueOn.get(day) ?? [];
                 const isToday = day === t;
                 const past = day < t;
                 const heat = heatColors(p, d.heat);
@@ -143,7 +100,6 @@ export function MonthView({ t }: { t: string }) {
                   fmt.dowShort(day),
                   d.mins ? `${formatMins(d.mins)} of ${d.cap / 60}h` : d.count ? `${d.count} planned, no time estimates` : 'Free',
                   d.heat === 'over' ? 'over your hours' : null,
-                  dues.length ? `Due: ${dues.map((x) => x.title).join(', ')}` : null,
                 ]
                   .filter(Boolean)
                   .join('. ');
@@ -165,7 +121,6 @@ export function MonthView({ t }: { t: string }) {
                             {n}
                           </Text>
                         )}
-                        {dues.length ? <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: colorOf(dues[0].identityId) }} /> : null}
                       </Row>
                       {d.mins ? (
                         <Text className="px-0.5 font-body-semibold text-[10px] leading-3" style={{ color: heat.text }}>
@@ -195,38 +150,11 @@ export function MonthView({ t }: { t: string }) {
             <Text className="font-body text-caption text-muted">Over</Text>
           </Row>
           <Row className="gap-1">
-            <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: p.textMuted }} />
-            <Text className="font-body text-caption text-muted">Due</Text>
-          </Row>
-          <Row className="gap-1">
             <TodayMark n={Number(t.slice(8))} />
             <Text className="font-body text-caption text-muted">Today</Text>
           </Row>
         </Row>
       </Card>
-
-      <View className="gap-2">
-        <Overline>Due this month</Overline>
-        {due.length === 0 ? (
-          <Text className="font-body text-body-sm text-muted">Nothing due. Projects, goals and milestones with a date show here.</Text>
-        ) : (
-          due.map((d) => {
-            const Icon = d.kind === 'project' ? FolderOpen : d.kind === 'goal' ? Target : Flag;
-            return (
-              <Pressable key={d.key} onPress={d.open} accessibilityRole="button" className="flex-row items-center gap-3 rounded-md bg-card px-4 py-3">
-                <Icon size={18} color={colorOf(d.identityId)} strokeWidth={ICON_STROKE} />
-                <View className="flex-1">
-                  <Text numberOfLines={1} className="font-body-bold text-[15px] text-ink">
-                    {d.title}
-                  </Text>
-                  <Text className="font-body text-caption text-muted">{d.kind === 'project' ? 'Project' : d.kind === 'goal' ? 'Goal' : 'Milestone'}</Text>
-                </View>
-                <Text className="font-body-semibold text-caption text-muted">{fmt.dowShort(d.day)}</Text>
-              </Pressable>
-            );
-          })
-        )}
-      </View>
     </View>
   );
 }
