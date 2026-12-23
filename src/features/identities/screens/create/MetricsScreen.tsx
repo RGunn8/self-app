@@ -123,7 +123,7 @@ export default function CreateMetrics() {
             sub={`${AGG_LABEL[m.aggregation]} · target ${goalText(m)} · ${WEIGHT_LABEL[m.weight]} weight · ${SOURCE_LABEL[m.source ?? 'manual']}`}
           />
         ))}
-        <Button kind="dashed" label="+ Add something to track" onPress={() => router.push({ pathname: '/metric-form', params: { kind: 'create' } })} />
+        <Button kind="dashed" label="+ Add something to track" onPress={() => router.push({ pathname: '/tracker-form', params: { kind: 'create' } })} />
       </View>
       {metrics.length ? (
         <View className="gap-2">

@@ -8,7 +8,7 @@ import { today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { elevation, layout, space, useTheme } from '@/shared/theme';
 
-const HIDE_FAB_ON = new Set(['onboarding', 'log', 'metric-form', 'add-tracker', 'create', 'edit', 'pause', 'system-form', 'settings', 'entry', 'week', 'plan', 'actions', 'history', 'calendar', 'day', 'wins', 'about', 'paywall', 'journal', 'tracker-form', 'align', 'systems']);
+const HIDE_FAB_ON = new Set(['onboarding', 'log', 'add-tracker', 'create', 'edit', 'pause', 'system-form', 'settings', 'entry', 'week', 'plan', 'actions', 'history', 'calendar', 'day', 'wins', 'about', 'paywall', 'journal', 'tracker-form', 'align', 'systems']);
 
 /** The floating plus: plan something for today. Reachable from everywhere except forms. */
 export function LogFAB() {

@@ -26,7 +26,7 @@ export default function AddTrackerSheet() {
       <Card
         onPress={() => {
           router.back();
-          router.push({ pathname: '/metric-form', params: { kind: 'add', identityId } });
+          router.push({ pathname: '/tracker-form', params: { kind: 'add', identityId } });
         }}>
         <Row className="gap-3">
           <View className="w-10 h-10 rounded-[20px] bg-accent items-center justify-center">
@@ -34,10 +34,10 @@ export default function AddTrackerSheet() {
           </View>
           <View className="flex-1">
             <Text className="text-ink text-[15px] font-body-bold">
-              Create a new metric
+              Create a new tracker
             </Text>
             <Text className="font-body text-caption text-muted">
-              Name it, choose how it’s measured, set a goal
+              Name it, choose how it’s logged, set a target
             </Text>
           </View>
         </Row>
@@ -46,7 +46,7 @@ export default function AddTrackerSheet() {
         <View className="gap-2">
           <Overline>Or link something you already track</Overline>
           <Text className="font-body text-caption text-muted">
-            Linked metrics share one history. Nothing is duplicated.
+            Linked trackers share one history. Nothing is duplicated.
           </Text>
           {linkable.map((m) => (
             <ListRow

@@ -91,16 +91,16 @@ export default function MetricScreen() {
           />
           <Button
             kind="secondary"
-            label="Edit metric"
-            onPress={() => router.push({ pathname: '/metric-form', params: { kind: 'edit', metricId: metric.id, identityId: from.id } })}
+            label="Edit tracker"
+            onPress={() => router.push({ pathname: '/tracker-form', params: { kind: 'edit', metricId: metric.id, identityId: from.id } })}
           />
           <Button kind="ghost" label={`Remove from ${from.name}`} onPress={remove} />
         </Card>
       ) : (
         <Button
           kind="secondary"
-          label="Edit metric"
-          onPress={() => router.push({ pathname: '/metric-form', params: { kind: 'edit', metricId: metric.id } })}
+          label="Edit tracker"
+          onPress={() => router.push({ pathname: '/tracker-form', params: { kind: 'edit', metricId: metric.id } })}
         />
       )}
 

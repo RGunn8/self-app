@@ -202,7 +202,6 @@ function App() {
                 <Stack.Screen name="tracker-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
                 <Stack.Screen name="plan/guide" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/week/[weekStart]" options={{ presentation: 'modal' }} />
-                <Stack.Screen name="metric-form" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="system-form" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="week/[weekStart]" options={{ presentation: 'modal' }} />
