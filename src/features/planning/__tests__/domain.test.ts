@@ -20,6 +20,8 @@ import {
   plansKept,
   remindersToSchedule,
   spreadDays,
+  mvpProgress,
+  suggestionBuckets,
   suggestionsFor,
   suggestWeek,
 } from '@/features/planning/domain';
@@ -113,6 +115,24 @@ describe('suggestionsFor', () => {
   it('offers the time the system is usually planned for', () => {
     const d = data({ plans: [session('run', '2026-09-14', '07:00'), session('run', '2026-09-16', '07:00'), session('run', '2026-09-18', '18:00')] });
     expect(suggestionsFor(wed, d).find((s) => s.system.id === 'run')?.time).toBe('07:00');
+  });
+});
+
+describe('suggestionBuckets', () => {
+  it('splits daily and weekly suggestions', () => {
+    const { daily, weekly } = suggestionBuckets(wed, data());
+    expect(daily.map((s) => s.system.id)).toEqual(['stretch']);
+    expect(weekly.map((s) => s.system.id)).toEqual(['run']);
+  });
+});
+
+describe('mvpProgress', () => {
+  it('counts planned done and due sessions', () => {
+    const empty = mvpProgress(wed, data());
+    expect(empty).toEqual({ plannedDone: 0, plannedTotal: 0, dueCount: 2 });
+    const withPlan = mvpProgress(wed, data({ plans: [session('stretch', wed)] }));
+    expect(withPlan.plannedTotal).toBe(1);
+    expect(withPlan.dueCount).toBe(1);
   });
 });
 

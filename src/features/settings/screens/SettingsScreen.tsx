@@ -26,7 +26,7 @@ import { requestCheckinPermission, scheduleWeeklyCheckin } from '@/features/week
 import { toast } from '@/shared/components/toast';
 import { Chip, CountStepper, HeaderAction, Input, ListRow, NavHeader, Row, RowBlock, RowGroup, Screen, Segmented } from '@/shared/components/ui';
 import { clearAll, seedDemo } from '@/shared/db/seed';
-import { dayKey } from '@/shared/lib/dates';
+import { dayKey, today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { useTheme } from '@/shared/theme';
 
@@ -83,6 +83,7 @@ export default function SettingsScreen() {
   const hours = useDefaultHours();
   const layout = dayLayoutOf(st.dayLayout);
   const sections = parseCustomSections(st.daySections);
+  const advanced = st.advancedPlanning ?? false;
   const archived = s.identities.filter((i) => i.archivedAt !== null);
 
   const update = (patch: Parameters<typeof settingsRepo.update>[0]) => {
@@ -127,7 +128,7 @@ export default function SettingsScreen() {
       <RowGroup title="Planning">
         <ListRow
           title="Plan when you’ll act"
-          sub="The day’s plan on Today, and weekly planning for your systems. Turning it off hides planning; your plans are kept."
+          sub="Today shows what matters for the day. Turning planning off hides the list; your plans are kept."
           right={
             <Switch
               value={st.planningEnabled}
@@ -138,20 +139,30 @@ export default function SettingsScreen() {
         />
         {st.planningEnabled ? (
           <ListRow
-            title="Hours in a day"
-            sub="How much time a day can hold for plans. You can change it for one day when you plan that day."
-            right={<CountStepper value={hours} min={HOURS_MIN} max={HOURS_MAX} onChange={setDefaultHours} noun="hours" />}
+            title="Advanced planning"
+            sub="Week planning, day sections, budget, and the full Plan day flow. Off: a simple daily list on Today."
+            right={<Switch value={advanced} onValueChange={(on) => update({ advancedPlanning: on })} trackColor={{ true: p.accent }} />}
           />
         ) : null}
-        {st.planningEnabled ? (
-          <RowBlock label="How the day is sectioned" help={DAY_LAYOUTS.find((x) => x.key === layout)?.help}>
-            <Row className="flex-wrap">
-              {DAY_LAYOUTS.map((x) => (
-                <Chip key={x.key} label={x.label} selected={layout === x.key} onPress={() => update({ dayLayout: x.key })} />
-              ))}
-            </Row>
-            {layout === 'custom' ? <CustomSections sections={sections} onChange={(next) => update({ daySections: stringifyCustomSections(next) })} /> : null}
-          </RowBlock>
+        {st.planningEnabled && advanced ? (
+          <>
+            <ListRow title="Plan today" onPress={() => router.push({ pathname: '/plan/[day]', params: { day: today() } })} />
+            <ListRow title="Plan week" onPress={() => router.push('/plan')} />
+            <ListRow title="How planning works" onPress={() => router.push('/plan/guide')} />
+            <ListRow
+              title="Hours in a day"
+              sub="How much time a day can hold for plans. You can change it for one day when you plan that day."
+              right={<CountStepper value={hours} min={HOURS_MIN} max={HOURS_MAX} onChange={setDefaultHours} noun="hours" />}
+            />
+            <RowBlock label="How the day is sectioned" help={DAY_LAYOUTS.find((x) => x.key === layout)?.help}>
+              <Row className="flex-wrap">
+                {DAY_LAYOUTS.map((x) => (
+                  <Chip key={x.key} label={x.label} selected={layout === x.key} onPress={() => update({ dayLayout: x.key })} />
+                ))}
+              </Row>
+              {layout === 'custom' ? <CustomSections sections={sections} onChange={(next) => update({ daySections: stringifyCustomSections(next) })} /> : null}
+            </RowBlock>
+          </>
         ) : null}
         <RowBlock
           label="Lock today’s targets"

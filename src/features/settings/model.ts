@@ -31,6 +31,8 @@ export const settingsFields = v.object({
   dayLayout: v.optional(v.union(v.literal('thirds'), v.literal('halves'), v.literal('identities'), v.literal('list'), v.literal('custom'))),
   /** Custom day sections as JSON: [{ id, name, start }]. Null uses the default morning/afternoon/evening. */
   daySections: v.optional(nullable(v.string())),
+  /** Week planning, day sections, budget, and the full Plan day flow on Today. Off: simple daily list. */
+  advancedPlanning: v.optional(v.boolean()),
   updatedAt: v.number(),
 });
 
@@ -58,5 +60,6 @@ export const DEFAULT_SETTINGS: Settings = {
   toughWeekNudges: false,
   dayLayout: 'thirds',
   daySections: null,
+  advancedPlanning: false,
   updatedAt: 0,
 };

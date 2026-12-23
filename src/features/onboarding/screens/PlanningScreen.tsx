@@ -25,7 +25,7 @@ export default function PlanningOnboarding() {
       <OnboardingProgress step="planning" />
       <Text className="font-heading text-display-lg text-ink">Plan when you’ll act?</Text>
       <Text className="font-body text-body-lg text-muted">
-        Choose days and times for your routines, and small intentions for who you want to be. Deciding when makes it far more likely to happen.
+        Today can show what matters each day: routines you repeat and small intentions for who you want to be. Full week and time-block planning stays in Settings if you want it.
       </Text>
       <View className="gap-2 rounded-lg bg-card p-4">
         <Text className="font-body-bold text-overline uppercase text-muted">Today</Text>
@@ -34,9 +34,7 @@ export default function PlanningOnboarding() {
             <View className="h-6 w-6 rounded-full border-2" style={{ borderColor: x.color }} />
             <View className="flex-1">
               <Text className="font-body-bold text-[15px] text-ink">{x.title}</Text>
-              <Text className="font-body text-caption text-muted">
-                {x.time} · {x.who}
-              </Text>
+              <Text className="font-body text-caption text-muted">{x.who}</Text>
             </View>
           </Row>
         ))}

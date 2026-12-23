@@ -367,6 +367,26 @@ export function suggestionsFor(day: string, data: PlanData): Suggestion[] {
   return out.sort((a, b) => b.score - a.score).map(({ score: _, ...s }) => s);
 }
 
+/** Split due sessions for MVP Today: dailies vs weekly systems still owed this week. */
+export function suggestionBuckets(day: string, data: PlanData): { daily: Suggestion[]; weekly: Suggestion[] } {
+  const daily: Suggestion[] = [];
+  const weekly: Suggestion[] = [];
+  for (const s of suggestionsFor(day, data)) {
+    if (s.system.frequency === 'daily') daily.push(s);
+    else weekly.push(s);
+  }
+  return { daily, weekly };
+}
+
+/** Planned progress on `day` plus how many systems are still due but not on the plan. */
+export function mvpProgress(day: string, data: PlanData): { plannedDone: number; plannedTotal: number; dueCount: number } {
+  const items = dayPlan(day, data);
+  const planned = items.filter((i) => i.status !== 'skipped');
+  const plannedDone = planned.filter((i) => i.status === 'done').length;
+  const dueCount = suggestionsFor(day, data).length;
+  return { plannedDone, plannedTotal: planned.length, dueCount };
+}
+
 /** Evenly spread weekdays for n sessions with no history: 3× → Mon, Wed, Fri; 5× → weekdays. */
 export function spreadDays(n: number): number[] {
   if (n >= 7) return [0, 1, 2, 3, 4, 5, 6];

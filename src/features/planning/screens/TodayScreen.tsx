@@ -1,22 +1,20 @@
 import { router } from 'expo-router';
-import { ArrowDown, ArrowUp, Moon, Plus, Settings as Gear } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, Plus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SmallStepCard } from '@/features/days/components/SmallStepCard';
-import { formatSteps, phaseOf, SHUTDOWN, unreviewedYesterday } from '@/features/days/domain';
-import { useDayRecord } from '@/features/days/views';
 import { createIdentity } from '@/features/identities/actions';
 import { CaptureBar } from '@/features/journal/components/CaptureBar';
 import { TrackSection, useTrackRows } from '@/features/metrics/components/TrackSection';
-import { GetBackOnCard } from '@/features/systems/components/GetBackOnCard';
 import { useSystemViews } from '@/features/systems/views';
 import { dayLoad } from '@/features/planning/budget';
 import { budgetItems, useDayHours, useSystemMins } from '@/features/planning/budgetStore';
 import { BudgetMeter } from '@/features/planning/components/BudgetMeter';
 import { CarryCard, type CarryRow, WeekPromptCard } from '@/features/planning/components/HomeCards';
+import { MvpTodayContent } from '@/features/planning/components/MvpTodayContent';
 import { PlanBlock } from '@/features/planning/components/PlanRow';
+import { TodayChrome } from '@/features/planning/components/TodayChrome';
 import { useDismissal, useGuideSeen } from '@/features/planning/dismissals';
 import { bringToToday, letGo, moveToTomorrow } from '@/features/planning/actions';
 import {
@@ -26,33 +24,20 @@ import {
   fromYesterday,
   groupDayPlans,
   moveOne,
+  mvpProgress,
   nextUp,
   orderedDayPlan,
   planningPrompt,
   suggestionsFor,
+  type PlanData,
 } from '@/features/planning/domain';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
 import { toast } from '@/shared/components/toast';
-import { Button, Card, Chip, EmptyState, HeaderAction, ICON_STROKE, Overline, Pill, Row } from '@/shared/components/ui';
-import { addDays, clockTime, fmt, greeting, today } from '@/shared/lib/dates';
+import { Button, Card, Chip, EmptyState, HeaderAction, ICON_STROKE, Overline, Row } from '@/shared/components/ui';
+import { addDays, clockTime, today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { space, useTheme } from '@/shared/theme';
-
-const startDay = (day: string) => router.push({ pathname: '/day/[day]/start', params: { day } });
-const reviewDay = (day: string) => router.push({ pathname: '/day/[day]/review', params: { day } });
-
-/** A quiet dashed line with one action: the day's intention to set, or a day waiting to be closed. */
-function Prompt({ text, action, onPress }: { text: string; action: string; onPress: () => void }) {
-  return (
-    <Row className="justify-between rounded-md border-[1.5px] border-dashed border-field-border px-4 py-3">
-      <Text className="flex-1 font-body text-body-sm text-muted" numberOfLines={2}>
-        {text}
-      </Text>
-      <HeaderAction label={action} onPress={onPress} />
-    </Row>
-  );
-}
 
 function MoveButton({ dir, disabled, onPress, title }: { dir: -1 | 1; disabled: boolean; onPress: () => void; title: string }) {
   const p = useTheme();
@@ -71,6 +56,14 @@ function MoveButton({ dir, disabled, onPress, title }: { dir: -1 | 1; disabled: 
   );
 }
 
+function mvpProgressLine(day: string, data: PlanData): string | null {
+  const { plannedDone, plannedTotal, dueCount } = mvpProgress(day, data);
+  const parts: string[] = [];
+  if (plannedTotal > 0) parts.push(`${plannedDone} of ${plannedTotal} done`);
+  if (dueCount > 0) parts.push(`${dueCount} due`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
 /**
  * Home: one next win at a time. The day's plan sits behind it, what's left from yesterday gets a
  * decision, and plans expire with the day so nothing piles up.
@@ -80,8 +73,8 @@ export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const data = usePlanData();
   const steps = useData((s) => s.steps);
-  const userName = useData((s) => s.settings.userName);
   const planning = useData((s) => s.settings.planningEnabled);
+  const advanced = useData((s) => s.settings.advancedPlanning ?? false);
   const layout = dayLayoutOf(useData((s) => s.settings.dayLayout));
   const custom = useData((s) => s.settings.daySections ?? null);
   const [guideSeen, markGuideSeen] = useGuideSeen();
@@ -90,11 +83,8 @@ export default function TodayScreen() {
   const hasIdentities = live.length > 0;
   const t = today();
   const recovering = useSystemViews().some((v) => v.returnDay);
-  const record = useDayRecord(t);
-  const unreviewed = useData((s) => unreviewedYesterday(s.days, t));
-  const phase = phaseOf(record, new Date().getHours());
 
-  const items = useMemo(() => orderedDayPlan(t, data, layout), [t, data, layout]);
+  const items = useMemo(() => orderedDayPlan(t, data, advanced ? layout : 'list'), [t, data, layout, advanced]);
   const yesterday = useMemo(() => fromYesterday(t, data), [t, data]);
   const suggestions = useMemo(() => suggestionsFor(t, data).slice(0, 3), [t, data]);
   const prompt = useMemo(() => planningPrompt(t, data), [t, data]);
@@ -150,75 +140,35 @@ export default function TodayScreen() {
   };
   const move = (id: string, dir: -1 | 1) => plansRepo.reorder(moveOne(listIds, id, dir));
 
+  const advancedProgress =
+    hasIdentities && planning && total > 0
+      ? recovering
+        ? `${done.length} of ${total} planned${open.length === 0 ? ' · everything planned is done' : ` · ${open.length} left`}`
+        : open.length === 0
+          ? 'Everything planned is done.'
+          : `${done.length} of ${total} done`
+      : null;
+
+  const mvpMode = planning && hasIdentities && !advanced;
+  const progressLine = mvpMode ? mvpProgressLine(t, data) : advancedProgress;
+  const showEveningShutdown = !!(up || !total || !planning);
+
   return (
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + space.md }}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerClassName="px-gutter gap-4" contentContainerStyle={{ paddingBottom: insets.bottom + 220 }}>
-        {planning && weekPrompt && !weekDismissed ? <WeekPromptCard prompt={weekPrompt} today={t} onDismiss={dismissWeek} /> : null}
+        {planning && advanced && weekPrompt && !weekDismissed ? <WeekPromptCard prompt={weekPrompt} today={t} onDismiss={dismissWeek} /> : null}
 
-        <View className="gap-1">
-          <Row className="justify-between">
-            <Text numberOfLines={1} className="flex-1 font-body text-body-sm text-muted">
-              {greeting()}
-              {userName ? `, ${userName}` : ''} · {fmt.dowShort(t)}
-            </Text>
-            <Row className="gap-1">
-              {hasIdentities ? (
-                <Pressable onPress={() => reviewDay(t)} accessibilityRole="button" accessibilityLabel={SHUTDOWN.moonHint} className="p-2">
-                  <Moon size={22} color={p.accentText} strokeWidth={ICON_STROKE} />
-                </Pressable>
-              ) : null}
-              <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Settings" className="p-2">
-                <Gear size={22} color={p.textMuted} strokeWidth={ICON_STROKE} />
-              </Pressable>
-            </Row>
-          </Row>
-          <Row className="justify-between">
-            <Text className="font-heading text-display-lg text-ink">Today</Text>
-          </Row>
-          {hasIdentities && planning && total > 0 ? (
-            <Text className="font-body text-body-sm text-muted">
-              {recovering
-                ? `${done.length} of ${total} planned${open.length === 0 ? ' · everything planned is done' : ` · ${open.length} left`}`
-                : open.length === 0
-                  ? 'Everything planned is done.'
-                  : `${done.length} of ${total} done`}
-            </Text>
-          ) : null}
-          {record?.intention ? (
-            <Pressable onPress={() => startDay(t)} accessibilityRole="button" accessibilityHint="Edit today’s intention" className="flex-row items-baseline gap-1.5 pt-0.5">
-              <Text className="font-body-semibold text-body-sm text-muted">Intention</Text>
-              <Text className="flex-1 font-body-semibold text-body-sm text-ink">{record.intention}</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <TodayChrome progressLine={progressLine} showEveningShutdown={showEveningShutdown} />
 
         {!hasIdentities ? (
           <EmptyState title="Start with an identity" body="Your days are won as the person you want to become. Create an identity first." action={<Button label="Create an identity" onPress={createIdentity} />} />
         ) : null}
 
-        {hasIdentities ? <GetBackOnCard /> : null}
-
-        {hasIdentities && unreviewed ? <Prompt text={`Yesterday: “${unreviewed.intention}”. How far did you get?`} action="Review" onPress={() => reviewDay(unreviewed.day)} /> : null}
-
-        {hasIdentities && phase === 'start' && !record?.intention ? (
-          <Prompt text="What would be a step forward today? One sentence is enough." action="Set intention" onPress={() => startDay(t)} />
-        ) : null}
-        {hasIdentities && phase === 'review' && (up || !total || !planning) ? (
-          <Prompt text={SHUTDOWN.eveningLead} action={SHUTDOWN.startAction} onPress={() => reviewDay(t)} />
-        ) : null}
-        {hasIdentities && phase === 'done' ? (
-          <Pressable onPress={() => reviewDay(t)} accessibilityRole="button" accessibilityHint={SHUTDOWN.editHint} className="flex-row items-center gap-2">
-            <Pill label={record!.steps === 0 ? 'Rest day' : `${formatSteps(record!.steps!)} forward`} bg={record!.steps ? p.accent : p.chip} fg={record!.steps ? p.onAccent : p.textMuted} />
-            <Text className="flex-1 font-body text-caption text-muted">{SHUTDOWN.doneLine}</Text>
-          </Pressable>
-        ) : null}
-
-        {hasIdentities ? <SmallStepCard /> : null}
-
         {!planning && hasIdentities ? <TrackSection /> : null}
 
-        {/* Planning is optional: with it off, Home is the day's intention and targets on their own. */}
-        {planning && hasIdentities ? (
+        {mvpMode ? <MvpTodayContent /> : null}
+
+        {planning && hasIdentities && advanced ? (
           <>
             {total || leftoverOpen.length ? (
               <Row className="justify-between">

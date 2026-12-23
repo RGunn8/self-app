@@ -195,6 +195,7 @@ function App() {
                 <Stack.Screen name="plan/index" />
                 <Stack.Screen name="journal" />
                 <Stack.Screen name="plan/[day]" options={{ presentation: 'fullScreenModal' }} />
+                <Stack.Screen name="plan/quick/[day]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/voice/[day]" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="plan/edit/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/time/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
