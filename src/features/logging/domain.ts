@@ -71,3 +71,27 @@ export function firstLogDay(data: Pick<LogData, 'entries' | 'completions'>): str
   for (const c of data.completions) if (first === null || c.date < first) first = c.date;
   return first;
 }
+
+export interface ActivityData {
+  entries: { loggedAt: number }[];
+  completions: { date: string }[];
+  plans?: { day: string }[];
+  days?: { day: string }[];
+}
+
+/** Days that had a log, a completed system, a plan, or a day record. */
+export function activityDays(data: ActivityData): Set<string> {
+  const out = new Set<string>();
+  for (const e of data.entries) out.add(dayKey(e.loggedAt));
+  for (const c of data.completions) out.add(c.date);
+  for (const p of data.plans ?? []) out.add(p.day);
+  for (const d of data.days ?? []) out.add(d.day);
+  return out;
+}
+
+/** The earliest day with a log, plan, or day record, or null. */
+export function firstActivityDay(data: ActivityData): string | null {
+  let first: string | null = null;
+  for (const day of activityDays(data)) if (first === null || day < first) first = day;
+  return first;
+}

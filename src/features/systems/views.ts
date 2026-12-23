@@ -26,17 +26,25 @@ export const recoveryDataOf = (s: Snapshot): RecoveryData => ({
   plans: s.plans,
 });
 
+export function useSystemView(systemId: string | null | undefined): SystemView | undefined {
+  const views = useSystemViews();
+  return useMemo(() => (systemId ? views.find((v) => v.system.id === systemId) : undefined), [views, systemId]);
+}
+
 export function useSystemViews(identityId?: string): SystemView[] {
   const s = useData();
   return useMemo(() => {
     const t = today();
     const data = recoveryDataOf(s);
     return s.systems
+      .filter((system) => !!system?.id)
       .map((system) => {
-        const identityIds = s.systemIdentities.filter((x) => x.systemId === system.id).map((x) => x.identityId);
+        const identityIds = s.systemIdentities
+          .filter((x) => x?.systemId === system.id && x.identityId)
+          .map((x) => x.identityId);
         const completions = s.completions.filter((c) => c.systemId === system.id);
         const completionDays = [...new Set(completions.map((c) => c.date))];
-        const steps = s.steps.filter((st) => st.systemId === system.id);
+        const steps = s.steps.filter((st) => st?.id && st.systemId === system.id);
         const recovery = recoveryFor(system, data, t);
         return {
           system,

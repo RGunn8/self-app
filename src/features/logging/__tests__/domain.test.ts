@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { dayIdentities, firstLogDay, type LogData, logByDay } from '@/features/logging/domain';
+import { activityDays, dayIdentities, firstActivityDay, firstLogDay, type LogData, logByDay } from '@/features/logging/domain';
 import type { Entry } from '@/features/logging/model';
 import type { IdentityMetric, Metric } from '@/features/metrics/model';
 import type { System, SystemCompletion, SystemIdentity } from '@/features/systems/model';
@@ -70,5 +70,25 @@ describe('firstLogDay', () => {
     expect(firstLogDay(data)).toBe('2026-09-22');
     expect(firstLogDay({ entries: [], completions: [done('c', 's', '2026-01-02')] })).toBe('2026-01-02');
     expect(firstLogDay({ entries: [], completions: [] })).toBeNull();
+  });
+});
+
+describe('activityDays', () => {
+  it('includes plans and day records as well as logs', () => {
+    expect([...activityDays({ ...data, plans: [{ day: '2026-09-20' }], days: [{ day: '2026-09-21' }] })].sort()).toEqual([
+      '2026-09-20',
+      '2026-09-21',
+      '2026-09-22',
+      '2026-09-23',
+      '2026-09-24',
+    ]);
+  });
+});
+
+describe('firstActivityDay', () => {
+  it('starts at the earliest log, plan, or day record', () => {
+    expect(firstActivityDay(data)).toBe('2026-09-22');
+    expect(firstActivityDay({ entries: [], completions: [], plans: [{ day: '2026-09-18' }], days: [{ day: '2026-09-19' }] })).toBe('2026-09-18');
+    expect(firstActivityDay({ entries: [], completions: [] })).toBeNull();
   });
 });

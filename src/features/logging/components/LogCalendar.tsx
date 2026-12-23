@@ -1,26 +1,25 @@
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
-import { dayIdentities, firstLogDay, logByDay } from '@/features/logging/domain';
-import { formatAmount } from '@/features/metrics/domain';
-import { DayRing } from '@/features/progress/components/DayRing';
-import { useDayScore } from '@/features/progress/views';
+import { DayRecap } from '@/features/days/components/DayRecap';
+import { dayIdentities, firstActivityDay, logByDay } from '@/features/logging/domain';
+import { dayPlan } from '@/features/planning/domain';
+import { usePlanData } from '@/features/planning/views';
 import { type DayMark, MonthCalendar } from '@/shared/components/calendar';
-import { Card, Chip, ListRow, Overline, Row } from '@/shared/components/ui';
-import { fmt, monthStart, today } from '@/shared/lib/dates';
+import { Card, Chip } from '@/shared/components/ui';
+import { monthStart, today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
-/** Month calendar of everything logged; pick a day to see tracker entries and completed systems. */
+/** Month calendar of the whole day; pick a date to see what you did. */
 export function LogCalendar() {
   const p = useTheme();
   const s = useData();
   const t = today();
+  const planData = usePlanData();
   const [month, setMonth] = useState(monthStart(t));
   const [selected, setSelected] = useState(t);
   const [identityId, setIdentityId] = useState<string | null>(null);
-  const dayScoreOf = useDayScore(selected);
 
   const colorOf = useMemo(() => new Map(s.identities.map((i) => [i.id, accentFor(p, i.accent).base])), [s.identities, p]);
   const order = useMemo(() => s.identities.map((i) => i.id), [s.identities]);
@@ -30,20 +29,29 @@ export function LogCalendar() {
   );
   const marks = useMemo(() => {
     const out = new Map<string, DayMark>();
-    for (const [day, log] of byDay) {
-      const ids = dayIdentities(log, order, identityId);
-      out.set(day, { dots: ids.length ? ids.map((id) => colorOf.get(id) ?? p.textMuted) : [p.textMuted] });
+    const put = (day: string, ids: string[]) => {
+      const dots = ids.length ? ids.map((id) => colorOf.get(id) ?? p.textMuted) : [p.textMuted];
+      const prev = out.get(day);
+      out.set(day, { dots: prev?.dots ? [...new Set([...prev.dots, ...dots])].slice(0, 3) : dots });
+    };
+    for (const [day, log] of byDay) put(day, dayIdentities(log, order, identityId));
+    const planDays = new Set(s.plans.filter((plan) => plan.day <= t).map((plan) => plan.day));
+    for (const day of planDays) {
+      for (const item of dayPlan(day, planData)) {
+        if (identityId && !item.identityIds.includes(identityId)) continue;
+        put(day, identityId ? [identityId] : order.filter((id) => item.identityIds.includes(id)));
+      }
+    }
+    if (!identityId) {
+      for (const record of s.days) {
+        if (record.day > t) continue;
+        if (!out.has(record.day)) put(record.day, []);
+      }
     }
     return out;
-  }, [byDay, order, identityId, colorOf, p.textMuted]);
+  }, [byDay, order, identityId, colorOf, p.textMuted, s.plans, s.days, planData, t]);
 
-  const first = firstLogDay(s);
-  const day = byDay.get(selected);
-  const filtered = s.identities.find((i) => i.id === identityId);
-  const dot = (ids: string[]) => {
-    const c = colorOf.get(identityId ?? ids.find((id) => colorOf.has(id)) ?? '') ?? p.textMuted;
-    return <View className="h-[10px] w-[10px] rounded-full" style={{ backgroundColor: c }} />;
-  };
+  const first = firstActivityDay({ entries: s.entries, completions: s.completions, plans: s.plans, days: s.days });
 
   return (
     <View className="gap-3">
@@ -68,55 +76,7 @@ export function LogCalendar() {
         />
       </Card>
 
-      <View className="gap-2">
-        <Row className="justify-between">
-          <Text className="font-body-semibold text-label text-muted">{fmt.dowShort(selected)}</Text>
-          {dayScoreOf && !identityId ? <DayRing score={dayScoreOf} compact /> : null}
-        </Row>
-        {day ? (
-          <>
-            {day.entries.length ? (
-              <>
-                <Overline>Tracked</Overline>
-                {day.entries.map(({ entry, metric, identityIds }) => (
-                  <ListRow
-                    key={entry.id}
-                    left={dot(identityIds)}
-                    title={metric.name}
-                    sub={`${entry.systemCompletionId ? 'System' : 'Manual'} · ${fmt.time(entry.loggedAt)}`}
-                    onPress={() => router.push(`/entry/${entry.id}`)}
-                    right={
-                      <Text className="text-label text-ink font-body-bold">
-                        {formatAmount(entry.value, metric.unit)}
-                      </Text>
-                    }
-                  />
-                ))}
-              </>
-            ) : null}
-            {day.systems.length ? (
-              <>
-                <Overline>Systems</Overline>
-                {day.systems.map(({ completion, system, identityIds }) => (
-                  <ListRow
-                    key={completion.id}
-                    left={dot(identityIds)}
-                    title={`✓ ${system.name}`}
-                    sub="Done"
-                    onPress={() => router.push(`/system/${system.id}`)}
-                  />
-                ))}
-              </>
-            ) : null}
-          </>
-        ) : (
-          <View className="gap-2 p-4 rounded-md border-[1.5px] border-dashed border-field-border">
-            <Text className="font-body-semibold text-label text-ink">Nothing logged this day</Text>
-            {filtered ? <Text className="font-body text-caption text-muted">for {filtered.name}</Text> : null}
-            <Chip label="Log" onPress={() => router.push('/log')} />
-          </View>
-        )}
-      </View>
+      <DayRecap day={selected} identityId={identityId} />
     </View>
   );
 }

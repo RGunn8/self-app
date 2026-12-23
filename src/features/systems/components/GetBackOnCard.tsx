@@ -8,13 +8,25 @@ import { toast } from '@/shared/components/toast';
 import { Button, Card, Overline } from '@/shared/components/ui';
 import { today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
+import { useShallow } from 'zustand/react/shallow';
 import { accentFor, useTheme } from '@/shared/theme';
 
 /** After a missed expected session, Today leads with the minimum that still counts. */
 export function GetBackOnCard() {
   const p = useTheme();
   const identities = useData((s) => s.identities);
-  const views = useSystemViews().filter((v) => v.returnDay);
+  const dayKey = useData((s) => s.day);
+  const plannedToday = useData(
+    useShallow((s) => {
+      const ids: string[] = [];
+      for (const x of s.plans) {
+        if (x.kind === 'system' && x.systemId && x.day === dayKey && x.status === 'planned') ids.push(x.systemId);
+      }
+      return ids;
+    }),
+  );
+  const plannedSet = new Set(plannedToday);
+  const views = useSystemViews().filter((v) => v.returnDay && !plannedSet.has(v.system.id));
   if (views.length === 0) return null;
 
   return (

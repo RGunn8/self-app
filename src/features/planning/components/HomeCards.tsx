@@ -5,6 +5,7 @@ import { CalendarHeart, Check, Moon, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { SHUTDOWN } from '@/features/days/domain';
 import { useTrackRows } from '@/features/metrics/components/TrackSection';
 import { completeIntention, openSession, skipPlan } from '@/features/planning/actions';
 import { useSystemMins } from '@/features/planning/budgetStore';
@@ -113,11 +114,11 @@ export function DayClearCard({ done, wrapped, onWrapUp }: { done: number; wrappe
       <Overline color={p.accents.runner.deep}>Today’s list is clear</Overline>
       <Text className="font-heading text-display-sm text-ink">{done > 0 ? `${done} ${done === 1 ? 'win' : 'wins'} today.` : 'Nothing left open.'}</Text>
       <Text className="font-body text-caption text-ink">
-        {wrapped ? 'The day is wrapped up. Rest counts too.' : 'Add something small, or close the day while it’s fresh.'}
+        {wrapped ? `${SHUTDOWN.doneLine} Rest counts too.` : `Add something small, or ${SHUTDOWN.startAction.toLowerCase()} while it’s fresh.`}
       </Text>
       {wrapped ? null : (
         <Row className="pt-1">
-          <HeroButton label="Wrap up the day" icon={<Moon size={18} color={p.onAccent} strokeWidth={ICON_STROKE} />} onPress={onWrapUp} />
+          <HeroButton label={SHUTDOWN.startAction} icon={<Moon size={18} color={p.onAccent} strokeWidth={ICON_STROKE} />} onPress={onWrapUp} />
         </Row>
       )}
     </Card>

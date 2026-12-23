@@ -6,14 +6,16 @@ import { Pressable, Text, View } from 'react-native';
 import { GoalList } from '@/features/days/components/GoalList';
 import { formatSteps, statusOf, trackersLocked } from '@/features/days/domain';
 import { useDayEvidence, useDayRecord, useIdentitySteps } from '@/features/days/views';
+import { logByDay } from '@/features/logging/domain';
 import { TrackSection, useTrackRows } from '@/features/metrics/components/TrackSection';
+import { formatAmount } from '@/features/metrics/domain';
 import { dayLoad } from '@/features/planning/budget';
 import { budgetItems, useDayHours, useSystemMins } from '@/features/planning/budgetStore';
 import { BudgetMeter } from '@/features/planning/components/BudgetMeter';
 import { claimedMetricIds, dayLayoutOf, formatTime, groupDayPlans, metricIdsForPlan, moveOne, orderedDayPlan } from '@/features/planning/domain';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
-import { Avatar, Button, Card, HeaderAction, ICON_STROKE, NavHeader, Overline, Pill, Row, Screen } from '@/shared/components/ui';
+import { Avatar, Button, Card, HeaderAction, ICON_STROKE, ListRow, NavHeader, Overline, Pill, Row, Screen } from '@/shared/components/ui';
 import { cx } from '@/shared/lib/cx';
 import { addDays, clockTime, fmt, parseDay } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
@@ -78,6 +80,21 @@ export default function DayScreen() {
   const trackRows = useTrackRows();
   const claimed = claimedMetricIds(items, steps);
   const leftoverToday = day === t && trackRows.some((r) => !claimed.has(r.m.id));
+  const snapshot = useData();
+  const pastLog = useMemo(
+    () =>
+      day < t
+        ? logByDay({
+            entries: snapshot.entries,
+            metrics: snapshot.metrics,
+            links: snapshot.links,
+            completions: snapshot.completions,
+            systems: snapshot.systems,
+            systemIdentities: snapshot.systemIdentities,
+          }).get(day)
+        : undefined,
+    [day, t, snapshot.entries, snapshot.metrics, snapshot.links, snapshot.completions, snapshot.systems, snapshot.systemIdentities],
+  );
 
   const status = statusOf(record, day, t);
   const isPast = day < t;
@@ -251,6 +268,22 @@ export default function DayScreen() {
         </View>
       ) : leftoverToday ? (
         <TrackSection hideMetricIds={claimed} title="Still to log" />
+      ) : null}
+
+      {isPast && pastLog?.entries.length ? (
+        <View className="gap-2">
+          <Overline>Tracked</Overline>
+          {pastLog.entries.map(({ entry, metric, identityIds }) => (
+            <ListRow
+              key={entry.id}
+              left={<View className="h-[10px] w-[10px] rounded-full" style={{ backgroundColor: colorOf(identityIds[0]) }} />}
+              title={metric.name}
+              sub={`${entry.systemCompletionId ? 'System' : 'Manual'} · ${fmt.time(entry.loggedAt)}`}
+              onPress={() => router.push(`/entry/${entry.id}`)}
+              right={<Text className="text-label text-ink font-body-bold">{formatAmount(entry.value, metric.unit)}</Text>}
+            />
+          ))}
+        </View>
       ) : null}
 
       {!isFuture && evidence.wins.length ? (

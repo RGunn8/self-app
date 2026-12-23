@@ -13,7 +13,8 @@ import { accentFor, useTheme } from '@/shared/theme';
 export default function SystemsScreen() {
   const p = useTheme();
   const views = useSystemViews();
-  const identities = useData((s) => s.identities).filter((i) => i.archivedAt === null);
+  const identities = useData((s) => s.identities).filter((i) => i?.id && i.archivedAt === null);
+  const defaultIdentityId = identities[0]?.id;
   const hostOf = (ids: string[]) => identities.find((i) => ids.includes(i.id)) ?? identities[0];
 
   return (
@@ -25,7 +26,7 @@ export default function SystemsScreen() {
         </View>
         {identities.length ? (
           <Pressable
-            onPress={() => router.push({ pathname: '/system-form', params: { identityId: identities[0].id } })}
+            onPress={() => defaultIdentityId && router.push({ pathname: '/system-form', params: { identityId: defaultIdentityId } })}
             accessibilityRole="button"
             accessibilityLabel="New system"
             className="h-10 w-10 items-center justify-center rounded-full bg-chip active:bg-neutral-300">
@@ -46,7 +47,7 @@ export default function SystemsScreen() {
           }
           action={
             identities.length ? (
-              <Button label="New system" onPress={() => router.push({ pathname: '/system-form', params: { identityId: identities[0].id } })} />
+              <Button label="New system" onPress={() => defaultIdentityId && router.push({ pathname: '/system-form', params: { identityId: defaultIdentityId } })} />
             ) : (
               <Button label="Create an identity" onPress={createIdentity} />
             )

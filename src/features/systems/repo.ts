@@ -20,6 +20,7 @@ export interface SystemInput {
 
 export const systemsRepo = {
   save(input: SystemInput, id?: string) {
+    const identityIds = input.identityIds.filter((x) => typeof x === 'string' && x.length > 0);
     const systemId = id ?? randomUUID();
     const s = useData.getState();
     const now = Date.now();
@@ -43,9 +44,18 @@ export const systemsRepo = {
     for (const x of existing) if (!keep.includes(x.id)) ops.push({ op: 'patch', table: 'system_steps', id: x.id, set: removed() });
     input.steps.forEach((x, position) => {
       if (x.id && existing.some((e) => e.id === x.id)) {
-        ops.push({ op: 'patch', table: 'system_steps', id: x.id, set: { name: x.name.trim(), metricId: x.metricId, position, ...touched() } });
+        ops.push({
+          op: 'patch',
+          table: 'system_steps',
+          id: x.id,
+          set: { name: x.name.trim(), metricId: x.metricId ?? null, position, ...touched() },
+        });
       } else {
-        ops.push({ op: 'insert', table: 'system_steps', row: { ...stamp(), systemId, name: x.name.trim(), metricId: x.metricId, position } });
+        ops.push({
+          op: 'insert',
+          table: 'system_steps',
+          row: { ...stamp(), systemId, name: x.name.trim(), metricId: x.metricId ?? null, position },
+        });
       }
     });
 
@@ -53,7 +63,7 @@ export const systemsRepo = {
     for (const l of links) {
       if (!input.identityIds.includes(l.identityId)) ops.push({ op: 'patch', table: 'system_identities', id: l.id, set: removed() });
     }
-    for (const identityId of input.identityIds) {
+    for (const identityId of identityIds) {
       if (!links.some((l) => l.identityId === identityId)) ops.push({ op: 'insert', table: 'system_identities', row: { ...stamp(), systemId, identityId } });
     }
     push(ops);

@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { useDayDraft } from '@/features/systems/dayDraft';
 import { cadenceLabel, HEALTH_LABEL, returnRateLabel, weekProgress } from '@/features/systems/domain';
 import { todayLevel, type SystemView } from '@/features/systems/views';
+import { StepProgress } from '@/features/systems/components/StepProgress';
 import { Card, Pill, Row } from '@/shared/components/ui';
 import { today, weekStart } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
@@ -15,16 +16,6 @@ export function HealthTag({ view, tint, deep }: { view: SystemView; tint: string
   if (tag === 'asNeeded') return null;
   const on = tag === 'onTrack';
   return <Pill label={HEALTH_LABEL[tag]} bg={on ? tint : p.chip} fg={on ? deep : p.textMuted} />;
-}
-
-export function StepProgress({ total, done, color, track }: { total: number; done: number; color: string; track: string }) {
-  return (
-    <Row className="gap-1">
-      {Array.from({ length: total }, (_, i) => (
-        <View key={i} className="flex-1 h-1.5 rounded-pill" style={{ backgroundColor: i < done ? color : track }} />
-      ))}
-    </Row>
-  );
 }
 
 export function SystemCard({ view, accent, identityId }: { view: SystemView; accent: { base: string; tint: string; deep: string }; identityId: string }) {

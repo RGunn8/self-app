@@ -35,7 +35,20 @@ export interface IntentionInput {
 }
 
 export const plansRepo = {
-  addSession(systemId: string, day: string, time: string | null) {
+  /** Returns null when the system isn’t saved yet or isn’t linked to an identity (plan would be hidden on Today). */
+  addSession(systemId: string, day: string, time: string | null): string | null {
+    const s = useData.getState();
+    if (!s.systems.some((x) => x.id === systemId && x.deletedAt === null)) return null;
+    if (!s.systemIdentities.some((l) => l.systemId === systemId && l.deletedAt === null)) return null;
+    const existing = s.plans.find(
+      (p) =>
+        p.kind === 'system' &&
+        p.systemId === systemId &&
+        p.day === day &&
+        p.status !== 'skipped' &&
+        p.deletedAt === null,
+    );
+    if (existing) return existing.id;
     const row = session(systemId, day, time, nextPosition(day));
     push([{ op: 'insert', table: 'plans', row }]);
     return row.id;

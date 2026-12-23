@@ -1,6 +1,7 @@
 /// <reference types="jest" />
 import {
   claimedMetricIds,
+  planClaimingMetric,
   dayPlan,
   daySlot,
   groupDayPlans,
@@ -358,5 +359,7 @@ describe('plan trackers', () => {
     expect(metricIdsForPlan(items.find((i) => i.plan.id === write.id)!, steps)).toEqual(['words']);
     expect(metricIdsForPlan(items.find((i) => i.plan.id === run.id)!, steps)).toEqual(['runs']);
     expect([...claimedMetricIds(items, steps)].sort()).toEqual(['runs', 'words']);
+    expect(planClaimingMetric(wed, 'words', data({ plans: [write, run, skipped] }), steps)?.title).toBe('Draft');
+    expect(planClaimingMetric(wed, 'strength', data({ plans: [write, run, skipped] }), steps)).toBeNull();
   });
 });

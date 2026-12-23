@@ -5,7 +5,8 @@ import { type GestureResponderEvent, Pressable, Text, View } from 'react-native'
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { TrackerLine, useTrackRows } from '@/features/metrics/components/TrackSection';
-import { completeIntention, moveToTomorrow, openSession, removePlan, reopenIntention, skipPlan } from '@/features/planning/actions';
+import { completeIntention, moveToTomorrow, removePlan, reopenIntention, skipPlan } from '@/features/planning/actions';
+import { SystemRunInline } from '@/features/systems/components/SystemRunInline';
 import { useSystemMins } from '@/features/planning/budgetStore';
 import { formatTime, metricIdsForPlan, type PlanItem } from '@/features/planning/domain';
 import { formatMins } from '@/features/planning/mins';
@@ -24,10 +25,10 @@ function SwipeAction({ label, onPress, strong }: { label: string; onPress: () =>
 }
 
 /**
- * One plan. The circle does it: a session opens its system's checklist, an intention is marked
- * done. The row opens the plan to change its time or day. Swipe for Tomorrow, Not today, Remove.
+ * One plan. Intentions toggle done on the circle; today's system sessions run inline below the row.
+ * Otherwise a session opens its system screen. Title opens plan edit. Swipe for Tomorrow, Not today, Remove.
  */
-export function PlanRow({ item, embedded, next }: { item: PlanItem; embedded?: boolean; next?: boolean }) {
+export function PlanRow({ item, embedded, next, showInlineRun }: { item: PlanItem; embedded?: boolean; next?: boolean; showInlineRun?: boolean }) {
   const p = useTheme();
   const identities = useData((s) => s.identities);
   const who = item.identityIds.map((id) => identities.find((i) => i.id === id)).filter((i) => i !== undefined);
@@ -50,7 +51,8 @@ export function PlanRow({ item, embedded, next }: { item: PlanItem; embedded?: b
 
   const toggle = () => {
     if (moved.current) return;
-    if (item.kind === 'system') return openSession(item);
+    if (item.kind === 'system' && showInlineRun) return;
+    if (item.kind === 'system') return router.push({ pathname: '/system/[id]', params: { id: item.plan.systemId! } });
     if (done) return reopenIntention(item);
     completeIntention(item);
   };
@@ -75,7 +77,15 @@ export function PlanRow({ item, embedded, next }: { item: PlanItem; embedded?: b
           onPressOut={onPressOut}
           hitSlop={8}
           accessibilityRole={item.kind === 'system' ? 'button' : 'checkbox'}
-          accessibilityLabel={next ? `Next, ${item.title}` : item.kind === 'system' ? `Open ${item.title}` : item.title}
+          accessibilityLabel={
+            next
+              ? `Next, ${item.title}`
+              : item.kind === 'system' && showInlineRun
+                ? `${item.title}, run checklist below`
+                : item.kind === 'system'
+                  ? `Open ${item.title}`
+                  : item.title
+          }
           accessibilityState={item.kind === 'system' ? undefined : { checked: done }}
           className="h-7 w-7 items-center justify-center rounded-full border-2"
           style={{ borderColor: done ? acc.base : acc.base, backgroundColor: done ? acc.base : 'transparent' }}>
@@ -117,11 +127,11 @@ export function PlanRow({ item, embedded, next }: { item: PlanItem; embedded?: b
               <Text className="font-body-semibold text-caption text-muted">{formatMins(mins)}</Text>
             </View>
           ) : null}
-          {item.kind === 'system' && !done ? (
+          {item.kind === 'system' && !done && !showInlineRun ? (
             <Pressable
-              onPress={() => router.push({ pathname: '/plan/edit/[id]', params: { id: item.plan.id } })}
+              onPress={() => router.push({ pathname: '/system/[id]', params: { id: item.plan.systemId! } })}
               accessibilityRole="button"
-              accessibilityLabel={`Edit ${item.title}`}>
+              accessibilityLabel={`Open ${item.title}`}>
               <ChevronRight size={18} color={p.textMuted} strokeWidth={ICON_STROKE} />
             </Pressable>
           ) : null}
@@ -131,18 +141,26 @@ export function PlanRow({ item, embedded, next }: { item: PlanItem; embedded?: b
   );
 }
 
-/** A plan, with the trackers it logs sitting on the same card. */
+/** A plan, with inline system run and/or the trackers it logs on the same card. */
 export function PlanBlock({ item, next }: { item: PlanItem; next?: boolean }) {
   const steps = useData((s) => s.steps);
   const rows = useTrackRows();
   const ids = metricIdsForPlan(item, steps);
   const attached = item.status === 'skipped' ? [] : ids.map((id) => rows.find((r) => r.m.id === id)).filter((r) => r !== undefined);
-  if (attached.length === 0) return <PlanRow item={item} next={next} />;
+  const dayKey = useData((s) => s.day);
+  const systemId = item.kind === 'system' ? item.plan.systemId : null;
+  const showInlineRun =
+    !!systemId && item.kind === 'system' && item.plan.day === dayKey && item.status === 'planned' && item.identityIds.length > 0;
+  const wrapped = showInlineRun || attached.length > 0;
+  if (!wrapped) return <PlanRow item={item} next={next} />;
   return (
     <View className="gap-px overflow-hidden rounded-md bg-divider">
-      <PlanRow item={item} embedded next={next} />
+      <PlanRow item={item} embedded next={next} showInlineRun={showInlineRun} />
+      {showInlineRun && systemId ? (
+        <SystemRunInline systemId={systemId} day={item.plan.day} identityIds={item.identityIds} />
+      ) : null}
       {attached.map((row) => (
-        <TrackerLine key={row.m.id} row={row} />
+        <TrackerLine key={row.m.id} row={row} showTime={false} />
       ))}
     </View>
   );

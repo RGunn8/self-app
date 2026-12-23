@@ -7,6 +7,18 @@ import { addDays, daysBetween } from '@/shared/lib/dates';
 /** From this hour, Today asks for the review instead of the intention. */
 export const EVENING_HOUR = 17;
 
+/** Evening close-out on today: look back, close loops, rate, set up tomorrow. */
+export const SHUTDOWN = {
+  name: 'Shutdown',
+  startAction: 'Start shutdown',
+  finishAction: 'Finish shutdown',
+  complete: 'Shutdown complete.',
+  doneLine: 'Shutdown done.',
+  eveningLead: 'Evening shutdown: look back, close open loops, and rate how far you got.',
+  moonHint: 'Start shutdown',
+  editHint: 'Change today’s shutdown rating',
+} as const;
+
 export type DayStatus = 'rated' | 'open' | 'none' | 'future';
 
 export interface WeekDay {

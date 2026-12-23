@@ -7,7 +7,10 @@ import { supportersOf } from '@/features/identities/views';
 import { logEntry } from '@/features/logging/actions';
 import type { Metric } from '@/features/metrics/model';
 import { formatTracker, trackerKind, trackerStatus } from '@/features/metrics/trackers';
+import { formatTime, planClaimingMetric } from '@/features/planning/domain';
+import { usePlanData } from '@/features/planning/views';
 import { HeaderAction, ICON_STROKE, Overline, Row } from '@/shared/components/ui';
+import { today } from '@/shared/lib/dates';
 import { pointsOf, useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
@@ -36,11 +39,15 @@ export function useTrackRows(): TrackRow[] {
 }
 
 /** One compact tracker: name, where the period stands, and a one-tap log. */
-export function TrackerLine({ row }: { row: TrackRow }) {
+export function TrackerLine({ row, showTime = true }: { row: TrackRow; showTime?: boolean }) {
   const p = useTheme();
   const { m, who, kind, status } = row;
   const color = accentFor(p, who[0]?.accent).base;
   const doneToday = kind === 'yesno' && status.loggedToday;
+  const planning = useData((s) => s.settings.planningEnabled);
+  const steps = useData((s) => s.steps);
+  const data = usePlanData();
+  const plan = planning && showTime ? planClaimingMetric(today(), m.id, data, steps) : null;
   const tapLog = () => {
     if (kind === 'yesno') {
       if (!status.loggedToday) logEntry(m, 1);
@@ -48,17 +55,36 @@ export function TrackerLine({ row }: { row: TrackRow }) {
     }
     logEntry(m, m.defaultAmount);
   };
+  const openTime = () => {
+    if (plan) router.push({ pathname: '/plan/time/[id]', params: { id: plan.plan.id } });
+    else router.push({ pathname: '/tracker-time/[id]', params: { id: m.id } });
+  };
   return (
     <Row className="gap-3 bg-card px-4 py-2.5">
       <View className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-      <Pressable onPress={() => router.push({ pathname: '/metric/[id]', params: { id: m.id } })} accessibilityRole="button" accessibilityHint="Open this tracker" className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-body-bold text-label text-ink">
-          {m.name}
-        </Text>
-        <Text numberOfLines={1} className="font-body text-caption text-muted">
-          {status.loggedToday ? status.todayLine : status.line}
-        </Text>
-      </Pressable>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Pressable onPress={() => router.push({ pathname: '/metric/[id]', params: { id: m.id } })} accessibilityRole="button" accessibilityHint="Open this tracker">
+          <Text numberOfLines={1} className="font-body-bold text-label text-ink">
+            {m.name}
+          </Text>
+        </Pressable>
+        <Row className="gap-1.5">
+          {planning && showTime ? (
+            <Pressable
+              onPress={openTime}
+              disabled={plan?.status === 'done'}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Change time for ${m.name}`}
+              className="rounded-pill bg-chip px-2 py-[3px]">
+              <Text className="font-body-semibold text-caption text-ink">{plan?.time ? formatTime(plan.time) : 'Anytime'}</Text>
+            </Pressable>
+          ) : null}
+          <Text numberOfLines={1} className="flex-1 font-body text-caption text-muted">
+            {status.loggedToday ? status.todayLine : status.line}
+          </Text>
+        </Row>
+      </View>
       {doneToday ? (
         <View accessible accessibilityLabel="Done today" className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: color }}>
           <Check size={18} color={p.onAccent} strokeWidth={ICON_STROKE} />

@@ -5,7 +5,7 @@ import { Text, View } from 'react-native';
 
 import { GoalList } from '@/features/days/components/GoalList';
 import { StepSlider } from '@/features/days/components/StepSlider';
-import { formatSteps } from '@/features/days/domain';
+import { formatSteps, SHUTDOWN } from '@/features/days/domain';
 import { daysRepo } from '@/features/days/repo';
 import { useDayEvidence, useDayRecord, useIdentitySteps, useSuggestedSteps } from '@/features/days/views';
 import { letGo, moveToTomorrow } from '@/features/planning/actions';
@@ -105,17 +105,22 @@ export default function ReviewDaySheet() {
             count={steps.length}
             backLabel={at === 0 || step === 'done' ? 'Close' : 'Back'}
             onBack={back}
-            right={<Text className="pr-2 font-body-semibold text-caption text-muted">{fmt.dowShort(day)}</Text>}
+            right={
+              <Text className="pr-2 font-body-semibold text-caption text-muted">{isToday ? SHUTDOWN.name : fmt.dowShort(day)}</Text>
+            }
           />
         }>
         {step === 'look' ? (
           <>
             <View className="gap-1">
+              {isToday ? <Overline>{SHUTDOWN.name}</Overline> : null}
               <Text className="font-heading text-display-sm text-ink">Look at what you did</Text>
               <Text className="font-body text-body-md text-muted">
                 {winCount > 0
                   ? `${winCount} ${winCount === 1 ? 'win' : 'wins'} ${name}${evidence.planned ? ` · ${evidence.kept} of ${evidence.planned} plans kept` : ''}.`
-                  : 'Before you rate it, see what actually happened.'}
+                  : isToday
+                    ? 'Before you rate shutdown, see what actually happened.'
+                    : 'Before you rate it, see what actually happened.'}
               </Text>
             </View>
 
@@ -279,7 +284,7 @@ export default function ReviewDaySheet() {
             <View className="h-16 w-16 items-center justify-center rounded-full" style={{ backgroundColor: p.chip }}>
               <Moon size={28} color={p.accentText} strokeWidth={2.25} />
             </View>
-            <Text className="text-center font-heading text-display-sm text-ink">{isToday ? 'Shutdown complete.' : 'Day closed.'}</Text>
+            <Text className="text-center font-heading text-display-sm text-ink">{isToday ? SHUTDOWN.complete : 'Day closed.'}</Text>
             <Text className="text-center font-body text-body-md text-muted">
               {rating === 0 ? 'Rest day noted. Tomorrow’s a fresh start.' : `${formatSteps(rating)} forward. That counts.`}
             </Text>
@@ -287,7 +292,10 @@ export default function ReviewDaySheet() {
           </View>
         ) : null}
 
-        <Button label={step === 'done' ? 'Done' : steps[at + 1] === 'done' ? (isToday ? 'Finish shutdown' : 'Save') : 'Continue'} onPress={step === 'done' ? () => router.back() : next} />
+        <Button
+          label={step === 'done' ? 'Done' : steps[at + 1] === 'done' ? (isToday ? SHUTDOWN.finishAction : 'Save') : 'Continue'}
+          onPress={step === 'done' ? () => router.back() : next}
+        />
       </Screen>
       <KeyboardBar />
     </View>

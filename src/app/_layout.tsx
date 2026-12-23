@@ -39,7 +39,9 @@ SplashScreen.preventAutoHideAsync();
 
 setWriteErrorHandler((e) => {
   console.error('Write failed', e);
-  toast('Couldn’t save that change');
+  const data = (e as { data?: unknown })?.data;
+  const msg = typeof data === 'string' ? data : e instanceof Error ? e.message : null;
+  toast(msg && !/^server error/i.test(msg) ? msg : 'Couldn’t save that change');
 });
 
 /** Any screen that throws lands here instead of a blank app. */
@@ -196,6 +198,7 @@ function App() {
                 <Stack.Screen name="plan/voice/[day]" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="plan/edit/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/time/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
+                <Stack.Screen name="tracker-time/[id]" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="tracker-form" options={{ ...sheet, sheetAllowedDetents: [0.85, 0.95] }} />
                 <Stack.Screen name="plan/guide" options={{ ...sheet, sheetAllowedDetents: 'fitToContents' }} />
                 <Stack.Screen name="plan/week/[weekStart]" options={{ presentation: 'modal' }} />

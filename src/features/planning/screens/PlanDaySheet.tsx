@@ -15,8 +15,10 @@ import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
 import { formatMins } from '@/features/planning/mins';
 import { cadenceLabel } from '@/features/systems/domain';
+import { toast } from '@/shared/components/toast';
 import { Button, Chip, Field, HeaderAction, ICON_STROKE, Input, KEYBOARD_OFFSET, Overline, Pill, Row, StepHeader } from '@/shared/components/ui';
 import { addDays, fmt, today } from '@/shared/lib/dates';
+import { paramString } from '@/shared/lib/routeParams';
 import { useData } from '@/shared/store/data';
 import { accentFor, useTheme } from '@/shared/theme';
 
@@ -44,7 +46,7 @@ function Tick({ on, color }: { on: boolean; color: string }) {
  * intention), then look the day over before it starts.
  */
 export default function PlanDaySheet() {
-  const { day } = useLocalSearchParams<{ day: string }>();
+  const day = paramString(useLocalSearchParams<{ day?: string }>().day) ?? today();
   const p = useTheme();
   const insets = useSafeAreaInsets();
   const data = usePlanData();
@@ -116,7 +118,9 @@ export default function PlanDaySheet() {
   const save = () => {
     if (hours !== savedHours) setDayHours(day, hours === defaultHours ? null : hours);
     for (const id of carried) plansRepo.moveTo(id, day);
-    for (const id of pickedIds) plansRepo.addSession(id, day, picked[id]);
+    let missed = 0;
+    for (const id of pickedIds) if (!plansRepo.addSession(id, day, picked[id])) missed++;
+    if (missed > 0) toast(`${missed} ${missed === 1 ? 'system wasn’t' : 'systems weren’t'} added. Link each to an identity first.`);
     if (intentionReady) {
       plansRepo.addIntention({ day, time, identityId: identityId!, title, metricId: metric?.id ?? null, amount: metric ? amountValue : null });
     }

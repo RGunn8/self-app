@@ -45,6 +45,16 @@ export function claimedMetricIds(
   return ids;
 }
 
+/** The day's plan that already logs this tracker, if one is still in play. */
+export function planClaimingMetric(
+  day: string,
+  metricId: string,
+  data: PlanData,
+  steps: { systemId: string; metricId: string | null }[],
+): PlanItem | null {
+  return dayPlan(day, data).find((item) => item.status !== 'skipped' && metricIdsForPlan(item, steps).includes(metricId)) ?? null;
+}
+
 /** The range people can set for a full day; past it, Today gently suggests leaving room. */
 export const DAY_LIMIT_MIN = 1;
 export const DAY_LIMIT_MAX = 15;

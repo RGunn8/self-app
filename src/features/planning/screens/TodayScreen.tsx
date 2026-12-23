@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SmallStepCard } from '@/features/days/components/SmallStepCard';
-import { formatSteps, phaseOf, unreviewedYesterday } from '@/features/days/domain';
+import { formatSteps, phaseOf, SHUTDOWN, unreviewedYesterday } from '@/features/days/domain';
 import { useDayRecord } from '@/features/days/views';
 import { createIdentity } from '@/features/identities/actions';
 import { CaptureBar } from '@/features/journal/components/CaptureBar';
@@ -33,6 +33,7 @@ import {
 } from '@/features/planning/domain';
 import { plansRepo } from '@/features/planning/repo';
 import { usePlanData } from '@/features/planning/views';
+import { toast } from '@/shared/components/toast';
 import { Button, Card, Chip, EmptyState, HeaderAction, ICON_STROKE, Overline, Pill, Row } from '@/shared/components/ui';
 import { addDays, clockTime, fmt, greeting, today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
@@ -162,7 +163,7 @@ export default function TodayScreen() {
             </Text>
             <Row className="gap-1">
               {hasIdentities ? (
-                <Pressable onPress={() => reviewDay(t)} accessibilityRole="button" accessibilityLabel="Wrap up your day" className="p-2">
+                <Pressable onPress={() => reviewDay(t)} accessibilityRole="button" accessibilityLabel={SHUTDOWN.moonHint} className="p-2">
                   <Moon size={22} color={p.accentText} strokeWidth={ICON_STROKE} />
                 </Pressable>
               ) : null}
@@ -203,12 +204,12 @@ export default function TodayScreen() {
           <Prompt text="What would be a step forward today? One sentence is enough." action="Set intention" onPress={() => startDay(t)} />
         ) : null}
         {hasIdentities && phase === 'review' && (up || !total || !planning) ? (
-          <Prompt text="Evening. Look back at what happened and rate how far you got." action="Wrap up" onPress={() => reviewDay(t)} />
+          <Prompt text={SHUTDOWN.eveningLead} action={SHUTDOWN.startAction} onPress={() => reviewDay(t)} />
         ) : null}
         {hasIdentities && phase === 'done' ? (
-          <Pressable onPress={() => reviewDay(t)} accessibilityRole="button" accessibilityHint="Change today’s rating" className="flex-row items-center gap-2">
+          <Pressable onPress={() => reviewDay(t)} accessibilityRole="button" accessibilityHint={SHUTDOWN.editHint} className="flex-row items-center gap-2">
             <Pill label={record!.steps === 0 ? 'Rest day' : `${formatSteps(record!.steps!)} forward`} bg={record!.steps ? p.accent : p.chip} fg={record!.steps ? p.onAccent : p.textMuted} />
-            <Text className="flex-1 font-body text-caption text-muted">Day wrapped up.</Text>
+            <Text className="flex-1 font-body text-caption text-muted">{SHUTDOWN.doneLine}</Text>
           </Pressable>
         ) : null}
 
@@ -322,7 +323,14 @@ export default function TodayScreen() {
                 {suggestions.length ? (
                   <Row className="flex-wrap">
                     {suggestions.map((s) => (
-                      <Chip key={s.system.id} label={`+ ${s.system.name}`} onPress={() => plansRepo.addSession(s.system.id, t, s.time)} />
+                      <Chip
+                        key={s.system.id}
+                        label={`+ ${s.system.name}`}
+                        onPress={() => {
+                          const id = plansRepo.addSession(s.system.id, t, s.time);
+                          if (!id) toast('Couldn’t add that system. Make sure it’s saved and linked to an identity.');
+                        }}
+                      />
                     ))}
                   </Row>
                 ) : null}

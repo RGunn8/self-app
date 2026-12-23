@@ -8,7 +8,9 @@ import { setSystemMins, useSystemMins } from '@/features/planning/budgetStore';
 import type { Frequency } from '@/features/systems/model';
 import { ESTIMATES, formatMins } from '@/features/planning/mins';
 import { systemsRepo } from '@/features/systems/repo';
+import { toast } from '@/shared/components/toast';
 import { Button, Chip, Field, HeaderAction, ICON_STROKE, Input, KEYBOARD_OFFSET, KeyboardBar, NavHeader, Note, Row, Segmented } from '@/shared/components/ui';
+import { paramString } from '@/shared/lib/routeParams';
 import { useData } from '@/shared/store/data';
 import { useTheme } from '@/shared/theme';
 
@@ -21,10 +23,13 @@ interface StepDraft {
 
 /** Create and edit. Steps can log to any metric in the identities picked. */
 export default function SystemForm() {
-  const { systemId, identityId } = useLocalSearchParams<{ systemId?: string; identityId?: string }>();
+  const raw = useLocalSearchParams<{ systemId?: string; identityId?: string }>();
+  const systemId = paramString(raw.systemId);
+  const identityId = paramString(raw.identityId);
   const p = useTheme();
   const s = useData();
-  const existing = s.systems.find((x) => x.id === systemId);
+  const liveIdentities = useMemo(() => s.identities.filter((i) => i?.id && i.archivedAt === null), [s.identities]);
+  const existing = systemId ? s.systems.find((x) => x?.id === systemId) : undefined;
   const [name, setName] = useState(existing?.name ?? '');
   const [cue, setCue] = useState(existing?.cue ?? '');
   const [minimum, setMinimum] = useState(existing?.minimum ?? '');
@@ -38,13 +43,20 @@ export default function SystemForm() {
       ? current.map((x) => ({ key: x.id, id: x.id, name: x.name, metricId: x.metricId }))
       : [{ key: 'new-0', name: '', metricId: null }];
   });
-  const [ids, setIds] = useState<string[]>(() =>
-    existing ? s.systemIdentities.filter((x) => x.systemId === systemId).map((x) => x.identityId) : identityId ? [identityId] : [],
-  );
+  const [ids, setIds] = useState<string[]>(() => {
+    if (existing && systemId) {
+      return s.systemIdentities
+        .filter((x) => x?.systemId === systemId && typeof x.identityId === 'string')
+        .map((x) => x.identityId);
+    }
+    return identityId ? [identityId] : [];
+  });
 
   const metricOptions = useMemo(() => {
-    const mids = new Set(s.links.filter((l) => ids.includes(l.identityId)).map((l) => l.metricId));
-    return s.metrics.filter((m) => mids.has(m.id));
+    const mids = new Set(
+      s.links.filter((l) => l?.identityId && ids.includes(l.identityId) && l.metricId).map((l) => l.metricId!),
+    );
+    return s.metrics.filter((m) => m?.id && mids.has(m.id));
   }, [s.links, s.metrics, ids]);
 
   const valid = name.trim() && cue.trim() && ids.length > 0 && steps.some((x) => x.name.trim());
@@ -61,7 +73,7 @@ export default function SystemForm() {
     const options = ['Doesn’t log anything', ...metricOptions.map((m) => `Logs to ${m.name}`), 'Cancel'];
     const apply = (i: number) => {
       if (i === options.length - 1) return;
-      const metricId = i === 0 ? null : metricOptions[i - 1].id;
+      const metricId = i === 0 ? null : (metricOptions[i - 1]?.id ?? null);
       setSteps((st) => st.map((x) => (x.key === key ? { ...x, metricId } : x)));
     };
     if (Platform.OS === 'ios') {
@@ -72,6 +84,11 @@ export default function SystemForm() {
   };
 
   const save = () => {
+    const identityIds = ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (identityIds.length === 0) {
+      toast('Pick at least one identity for this system.');
+      return;
+    }
     const id = systemsRepo.save(
       {
         name,
@@ -79,8 +96,10 @@ export default function SystemForm() {
         minimum,
         frequency,
         timesPerWeek: times,
-        identityIds: ids,
-        steps: steps.filter((x) => x.name.trim()).map((x) => ({ id: x.id, name: x.name, metricId: x.metricId })),
+        steps: steps
+          .filter((x) => x.name.trim())
+          .map((x) => ({ id: x.id, name: x.name, metricId: x.metricId ?? null })),
+        identityIds,
       },
       existing?.id,
     );
@@ -181,7 +200,7 @@ export default function SystemForm() {
                 onPress={() => pickMetric(st.key)}
                 className="h-[38px] px-3.5 rounded-pill bg-chip justify-center">
                 <Text className="font-body-semibold text-ink text-[13px]">
-                  {st.metricId ? `Logs to ${s.metrics.find((m) => m.id === st.metricId)?.name}` : 'Doesn’t log anything'}
+                  {st.metricId ? `Logs to ${s.metrics.find((m) => m?.id === st.metricId)?.name ?? 'tracker'}` : 'Doesn’t log anything'}
                 </Text>
               </Pressable>
             </View>
@@ -190,11 +209,9 @@ export default function SystemForm() {
         </Field>
         <Field label="Which identities does it support?" help="Steps can log to any metric in the identities you pick.">
           <Row className="flex-wrap">
-            {s.identities
-              .filter((i) => i.archivedAt === null)
-              .map((i) => (
-                <Chip key={i.id} label={i.name} selected={ids.includes(i.id)} onPress={() => toggleIdentity(i.id)} />
-              ))}
+            {liveIdentities.map((i) => (
+              <Chip key={i.id} label={i.name} selected={ids.includes(i.id)} onPress={() => toggleIdentity(i.id)} />
+            ))}
           </Row>
         </Field>
         <Button label={existing ? 'Save system' : 'Add system'} disabled={!valid} onPress={save} />

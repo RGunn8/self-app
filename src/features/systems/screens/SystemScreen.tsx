@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
@@ -6,16 +5,14 @@ import { Pressable, Text, View } from 'react-native';
 import { scoreOf, alignment } from '@/features/identities/domain';
 import { identityPoints, linksFor } from '@/features/identities/views';
 import { formatTime } from '@/features/planning/domain';
-import { celebrate } from '@/features/progress/components/MomentCard';
-import { afterLog } from '@/features/progress/views';
+import { completeSystemSession, toggleSystemStep } from '@/features/systems/actions';
 import { HealthTag } from '@/features/systems/components/SystemCard';
-import { setDayDraft, useDayDraft } from '@/features/systems/dayDraft';
+import { useDayDraft } from '@/features/systems/dayDraft';
 import { cadenceLabel, returnRateLabel } from '@/features/systems/domain';
 import type { CompletionLevel } from '@/features/systems/model';
 import { systemsRepo } from '@/features/systems/repo';
 import { todayLevel, useSystemViews } from '@/features/systems/views';
 import { DotGrid } from '@/shared/components/charts';
-import { toast } from '@/shared/components/toast';
 import { Avatar, Button, Card, HeaderAction, ICON_STROKE, ListRow, NavHeader, Overline, Pill, Row, Screen } from '@/shared/components/ui';
 import { today } from '@/shared/lib/dates';
 import { useData } from '@/shared/store/data';
@@ -40,34 +37,9 @@ export default function SystemScreen() {
   const planned = s.plans.find((x) => x.kind === 'system' && x.systemId === system.id && x.day === today() && x.status === 'planned');
   const returns = returnRateLabel({ rate: adherence.returnRate, returns: adherence.returns, misses: adherence.misses });
 
-  const toggle = (stepId: string) => {
-    if (done) return;
-    Haptics.selectionAsync();
-    setDayDraft(id, checked.includes(stepId) ? checked.filter((x) => x !== stepId) : [...checked, stepId]);
-  };
+  const toggle = (stepId: string) => toggleSystemStep(id, today(), checked, stepId, done);
 
-  const finish = (completionId: string, logged: string[], line: string) => {
-    const before = useData.getState();
-    setDayDraft(id, []);
-    const names = logged.map((m) => s.metrics.find((x) => x.id === m)?.name).filter(Boolean);
-    const undo = { label: 'Undo', onPress: () => systemsRepo.undo(completionId) };
-    const result = afterLog(
-      before,
-      { kind: 'system', systemId: system.id, day: today() },
-      names.length ? `${line} Logged ${names.join(', ')}` : line,
-    );
-    if (result.moment) {
-      celebrate(result.moment, undo);
-    } else {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      toast(result.line, undo);
-    }
-  };
-
-  const markDone = (how: CompletionLevel) => {
-    const { completionId, logged } = systemsRepo.markDone(system.id, today(), how === 'minimum' ? [] : checked, how);
-    finish(completionId, logged, how === 'minimum' ? `Minimum done. ${minimum} still counts.` : `${system.name} done for today`);
-  };
+  const markDone = (how: CompletionLevel) => completeSystemSession(system.id, today(), how, checked, system.name, minimum);
 
   return (
     <Screen
