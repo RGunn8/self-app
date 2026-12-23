@@ -34,7 +34,7 @@ function Toggle({ on }: { on: boolean }) {
 /** Trackers suggested from the name and description; tap to add, tap again to drop. */
 function Suggested({ name }: { name: string }) {
   const draft = useCreateDraft();
-  const { status, items } = useSuggestions();
+  const { status, items, source } = useSuggestions();
   if (status === 'unavailable' || status === 'idle' || (status === 'ready' && items.length === 0)) return null;
 
   const toggle = (s: SuggestedTracker, i: number) => {
@@ -68,7 +68,11 @@ function Suggested({ name }: { name: string }) {
           );
         })
       )}
-      {status === 'ready' ? <Text className="font-body text-caption text-muted">Suggested for you. You can change targets any time.</Text> : null}
+      {status === 'ready' ? (
+        <Text className="font-body text-caption text-muted">
+          {source === 'templates' ? 'Common trackers for identities like this.' : 'Suggested for you.'} You can change targets any time.
+        </Text>
+      ) : null}
     </View>
   );
 }

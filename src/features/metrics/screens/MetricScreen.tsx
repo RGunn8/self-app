@@ -5,6 +5,7 @@ import { Alert, Text, View } from 'react-native';
 import { alignment, pausedDays, scoreOf, WEIGHT_LABEL } from '@/features/identities/domain';
 import { identityPoints, linksFor } from '@/features/identities/views';
 import { MetricTrend } from '@/features/metrics/components/MetricTrend';
+import { TrackerPatterns } from '@/features/metrics/components/TrackerPatterns';
 import { AGG_LABEL, goalText, PERIOD_LABEL, SOURCE_LABEL } from '@/features/metrics/components/MetricCard';
 import { formatChange, formatValue, periodLabel, STATUS_LABEL, trendFor } from '@/features/metrics/domain';
 import type { Weight } from '@/features/metrics/model';
@@ -70,6 +71,8 @@ export default function MetricScreen() {
       <Card>
         <MetricTrend metric={metric} entries={mine} color={acc.base} deep={acc.deep} identityId={from?.id} excluded={excluded} />
       </Card>
+
+      <TrackerPatterns metric={metric} points={mine} asOf={t} excluded={excluded} />
 
       {from && fromLink ? (
         <Card>

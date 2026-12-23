@@ -4,6 +4,7 @@ import { api } from '@convex/_generated/api';
 import { create } from 'zustand';
 
 import { type SuggestedIdentity, trackerKey } from '@/features/identities/suggestions';
+import { templateIdentities } from '@/features/identities/templates';
 import { convex } from '@/shared/db/client';
 
 interface WhoState {
@@ -11,6 +12,8 @@ interface WhoState {
   /** limit: the free onboarding suggestions are used up. */
   status: 'idle' | 'loading' | 'ready' | 'unavailable' | 'limit';
   identities: SuggestedIdentity[];
+  /** Who answered: the AI, or the templates on the phone. */
+  source: 'ai' | 'templates' | null;
   /** Indexes of identities being dropped; everything starts kept. */
   droppedIdentities: Set<number>;
   /** `${identityIndex}:${trackerKey}` of trackers being dropped. */
@@ -18,7 +21,7 @@ interface WhoState {
   asked: string | null;
 }
 
-const initial: WhoState = { text: '', status: 'idle', identities: [], droppedIdentities: new Set(), droppedTrackers: new Set(), asked: null };
+const initial: WhoState = { text: '', status: 'idle', identities: [], source: null, droppedIdentities: new Set(), droppedTrackers: new Set(), asked: null };
 
 export const useWho = create<WhoState>(() => initial);
 
@@ -30,16 +33,22 @@ export const setWhoText = (text: string) => useWho.setState({ text });
 export function requestIdentities(name: string | null, force = false) {
   const text = useWho.getState().text.trim();
   if (!text || (!force && useWho.getState().asked === text && useWho.getState().status !== 'unavailable')) return;
-  useWho.setState({ asked: text, status: 'loading', identities: [], droppedIdentities: new Set(), droppedTrackers: new Set() });
+  useWho.setState({ asked: text, status: 'loading', identities: [], source: null, droppedIdentities: new Set(), droppedTrackers: new Set() });
+  // When AI can't answer, the on-device templates do.
+  const fromTemplates = () => {
+    if (useWho.getState().asked !== text) return;
+    const identities = templateIdentities(text);
+    useWho.setState(identities.length ? { status: 'ready', identities, source: 'templates' } : { status: 'unavailable', identities: [], source: null });
+  };
   convex()
     .action(api.onboarding.suggestIdentities, { text, name })
     .then((r) => {
       if (useWho.getState().asked !== text) return;
-      useWho.setState({ status: r.status === 'limit' ? 'limit' : r.status === 'ok' && r.identities.length ? 'ready' : 'unavailable', identities: r.identities });
+      if (r.status === 'limit') useWho.setState({ status: 'limit', identities: [], source: null });
+      else if (r.status === 'ok' && r.identities.length) useWho.setState({ status: 'ready', identities: r.identities, source: 'ai' });
+      else fromTemplates();
     })
-    .catch(() => {
-      if (useWho.getState().asked === text) useWho.setState({ status: 'unavailable' });
-    });
+    .catch(fromTemplates);
 }
 
 const toggled = (set: Set<string | number>, key: string | number) => {

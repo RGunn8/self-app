@@ -32,7 +32,7 @@ const toCheckin = () => router.push('/onboarding/checkin');
 export default function SuggestionsScreen() {
   const p = useTheme();
   const insets = useSafeAreaInsets();
-  const { status, identities, droppedIdentities, droppedTrackers } = useWho();
+  const { status, identities, source, droppedIdentities, droppedTrackers } = useWho();
   const userName = useData((s) => s.settings.userName);
   const keptIdentity = (i: number) => !droppedIdentities.has(i);
   const keptTracker = (i: number, t: { name: string }) => !droppedTrackers.has(trackerToggleKey(i, t));
@@ -54,7 +54,7 @@ export default function SuggestionsScreen() {
           <Text className="font-heading text-display-md text-ink">{status === 'ready' ? 'Here’s who we heard' : 'Reading what you wrote…'}</Text>
           <Text className="font-body text-body-md text-muted">
             {status === 'ready'
-              ? 'Keep what sounds like you and tap to drop the rest. Start small: these can run on their own before you add more.'
+              ? `${source === 'templates' ? 'Matched from the words you used. ' : ''}Keep what sounds like you and tap to drop the rest. Start small: these can run on their own before you add more.`
               : 'Turning it into identities and a few things to track for each.'}
           </Text>
         </View>
