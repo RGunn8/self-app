@@ -21,7 +21,7 @@ export const entitlementFields = v.object({
   updatedAt: v.number(),
 });
 
-/** Server-kept counters per person, e.g. free AI calls used ('onboarding-suggestions'). */
+/** Server-kept counters per person, e.g. AI calls used ('onboarding-suggestions', 'tracker-suggestions'). */
 export const usageFields = v.object({
   id: v.string(),
   count: v.number(),

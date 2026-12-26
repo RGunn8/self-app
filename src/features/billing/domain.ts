@@ -3,8 +3,10 @@
 import type { Entitlement } from '@/features/billing/model';
 
 export const FREE_IDENTITIES = 3;
-/** Onboarding suggestions are free (the first "aha"), but capped: each call costs money. */
+/** Onboarding identity suggestions are capped for everyone: each call costs money. */
 export const FREE_ONBOARDING_SUGGESTIONS = 3;
+/** Tracker suggestions for an identity are capped for everyone: each call costs money. */
+export const FREE_TRACKER_SUGGESTIONS = 3;
 export const PRO_ENTITLEMENT = 'pro';
 /** A little slack past expiry, for renewals that land a few minutes late. */
 const GRACE_MS = 60 * 60 * 1000;
