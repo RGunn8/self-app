@@ -5,7 +5,7 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 
-import { canAddIdentity, FREE_IDENTITIES, grantedEntitlement } from '../src/features/billing/domain';
+import { grantedEntitlement } from '../src/features/billing/domain';
 import { validSteps } from '../src/features/days/domain';
 import { MAX_STEPS } from '../src/features/days/model';
 import { matches, type Op, type Row, type Tables } from '../src/shared/db/ops';
@@ -127,21 +127,11 @@ export const apply = mutation({
   handler: async (ctx, { ops }) => {
     const userId = await requireUser(ctx);
     const db = dbOf(ctx);
-    // Free-plan limits, checked only when a batch needs them. The app gates first; this stops tampering.
-    let pro: boolean | null = null;
-    const isProUser = async () => (pro ??= (await proFor(ctx, userId)).pro);
-    let identities: number | null = null;
     for (const o of ops as Op[]) {
       const t = checked(o.table);
       // A batch can arrive twice (resent after the app closed before the reply), so an insert of a
-      // row that's already there is skipped. Checked first, so a replay never trips a free limit.
+      // row that's already there is skipped.
       if (o.op === 'insert' && (await byId(ctx, userId, t, o.row.id as string))) continue;
-      if (o.op === 'insert' && t === 'identities') {
-        identities ??= (await liveRows(ctx, userId, 'identities')).length;
-        if (!canAddIdentity(identities, await isProUser())) throw new ConvexError(`Free accounts can have up to ${FREE_IDENTITIES} identities.`);
-        identities++;
-      }
-      if (o.op === 'insert' && t === 'day_goals' && !(await isProUser())) throw new ConvexError('Targets from trackers are part of Self Pro.');
       checkSteps(t, o.op === 'insert' ? o.row : o.op === 'upsert' ? { ...o.create, ...o.set } : o.set);
       if (o.op === 'insert') {
         await db.insert(t, { ...writable(o.row), userId });

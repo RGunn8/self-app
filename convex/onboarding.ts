@@ -40,7 +40,7 @@ export const suggestIdentities = action({
     const text = args.text.trim().slice(0, MAX_TEXT);
     if (!text) return { status: 'ok', identities: [] };
     if (!aiAvailable()) return { status: 'unavailable', identities: [] };
-    // Free accounts get a few tries (each costs money); Pro is unlimited.
+    // Everyone gets a few tries; each call costs money.
     if (!(await ctx.runMutation(internal.billing.useOnboardingSuggestion, { userId }))) return { status: 'limit', identities: [] };
 
     const answer = await structured(

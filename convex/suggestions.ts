@@ -21,14 +21,14 @@ Write the "why" in plain, warm, second-person language.`;
 
 export const forIdentity = action({
   args: { name: v.string(), description: v.string(), existing: v.array(v.string()) },
-  handler: async (ctx, args): Promise<{ status: 'ok' | 'unavailable' | 'locked'; suggestions: SuggestedTracker[] }> => {
+  handler: async (ctx, args): Promise<{ status: 'ok' | 'unavailable' | 'limit' | 'locked'; suggestions: SuggestedTracker[] }> => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) throw new Error('Not signed in');
-    // Part of Self Pro: each call costs money.
-    if (!(await ctx.runQuery(internal.billing.status, { userId }))) return { status: 'locked', suggestions: [] };
     const name = args.name.trim().slice(0, 80);
     if (!name) return { status: 'ok', suggestions: [] };
     if (!aiAvailable()) return { status: 'unavailable', suggestions: [] };
+    // Everyone gets a few tries; each call costs money. Don't call the model after the cap.
+    if (!(await ctx.runMutation(internal.billing.useTrackerSuggestion, { userId }))) return { status: 'limit', suggestions: [] };
 
     const existing = args.existing.slice(0, 40).map((n) => n.slice(0, 60));
     const answer = await structured(

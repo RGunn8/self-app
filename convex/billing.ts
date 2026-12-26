@@ -1,13 +1,21 @@
 // Self Pro on the server: who has it, the RevenueCat webhook that keeps it current, and the
-// counter that caps free AI calls. The rules themselves live in src/features/billing/domain.ts.
+// counters that cap AI calls. The rules themselves live in src/features/billing/domain.ts.
 import { v } from 'convex/values';
 
-import { applyEvent, eventUserIds, FREE_ONBOARDING_SUGGESTIONS, isPro, type RevenueCatEvent } from '../src/features/billing/domain';
+import {
+  applyEvent,
+  eventUserIds,
+  FREE_ONBOARDING_SUGGESTIONS,
+  FREE_TRACKER_SUGGESTIONS,
+  isPro,
+  type RevenueCatEvent,
+} from '../src/features/billing/domain';
 import type { Entitlement } from '../src/features/billing/model';
 import type { Id } from './_generated/dataModel';
-import { internalMutation, internalQuery, type QueryCtx } from './_generated/server';
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from './_generated/server';
 
 const ONBOARDING_SUGGESTIONS = 'onboarding-suggestions';
+const TRACKER_SUGGESTIONS = 'tracker-suggestions';
 
 // Tables made with userTable() lose their field types here, so the row's shape is stated.
 type EntitlementDoc = Entitlement & { _id: Id<'entitlements'> };
@@ -32,22 +40,30 @@ export const status = internalQuery({
   handler: async (ctx, { userId }) => (await proFor(ctx, userId)).pro,
 });
 
-/** Spend one of the free onboarding suggestions; false once they're used up. Pro is unlimited. */
+/** Spend one capped AI call; false once the cap is used up. Counted for everyone, including Pro. */
+async function consumeUsage(ctx: MutationCtx, userId: Id<'users'>, id: string, cap: number): Promise<boolean> {
+  const row = await ctx.db
+    .query('usage')
+    .withIndex('by_user_uuid', (q) => q.eq('userId', userId).eq('id', id))
+    .unique();
+  const used = (row?.count as number | undefined) ?? 0;
+  if (used >= cap) return false;
+  const now = Date.now();
+  if (row) await ctx.db.patch(row._id, { count: used + 1, updatedAt: now });
+  else await ctx.db.insert('usage', { id, count: 1, updatedAt: now, userId });
+  return true;
+}
+
+/** Spend one of the onboarding identity suggestions; false once they're used up. */
 export const useOnboardingSuggestion = internalMutation({
   args: { userId: v.id('users') },
-  handler: async (ctx, { userId }) => {
-    if ((await proFor(ctx, userId)).pro) return true;
-    const row = await ctx.db
-      .query('usage')
-      .withIndex('by_user_uuid', (q) => q.eq('userId', userId).eq('id', ONBOARDING_SUGGESTIONS))
-      .unique();
-    const used = (row?.count as number | undefined) ?? 0;
-    if (used >= FREE_ONBOARDING_SUGGESTIONS) return false;
-    const now = Date.now();
-    if (row) await ctx.db.patch(row._id, { count: used + 1, updatedAt: now });
-    else await ctx.db.insert('usage', { id: ONBOARDING_SUGGESTIONS, count: 1, updatedAt: now, userId });
-    return true;
-  },
+  handler: async (ctx, { userId }) => consumeUsage(ctx, userId, ONBOARDING_SUGGESTIONS, FREE_ONBOARDING_SUGGESTIONS),
+});
+
+/** Spend one of the tracker suggestions; false once they're used up. */
+export const useTrackerSuggestion = internalMutation({
+  args: { userId: v.id('users') },
+  handler: async (ctx, { userId }) => consumeUsage(ctx, userId, TRACKER_SUGGESTIONS, FREE_TRACKER_SUGGESTIONS),
 });
 
 /**
